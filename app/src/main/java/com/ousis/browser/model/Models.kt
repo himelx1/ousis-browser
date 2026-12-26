@@ -32,6 +32,15 @@ data class BrowserTab(
     @Transient var preview: Bitmap? = null
 )
 
+data class SavedTabState(
+    val title: String,
+    val url: String,
+    val isPinned: Boolean = false,
+    val groupName: String = "",
+    val groupColor: Int = 0xFF1769FF.toInt(),
+    val desktopMode: Boolean = false
+)
+
 data class MediaEntry(
     val url: String,
     val type: String, // image, video, audio, gif, font, pdf
@@ -43,6 +52,31 @@ data class BookmarkItem(val title: String, val url: String, val addedAt: Long = 
 data class DownloadRecord(val downloadId: Long, val fileName: String, val url: String, val mimeType: String, val createdAt: Long = System.currentTimeMillis())
 data class ToolItem(val id: String, val label: String, val iconRes: Int, val active: Boolean = false)
 data class ToolbarSlot(val id: String, val label: String)
+
+data class HomeShortcut(
+    val id: String = UUID.randomUUID().toString(),
+    var title: String,
+    var url: String,
+    var iconKey: String = "globe" // bookmarks, history, downloads, media, incognito, globe
+)
+
+data class ClipboardEntry(
+    val text: String,
+    val label: String = "Copied",
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+data class SiteRule(
+    val host: String,
+    var jsEnabled: Boolean = true,
+    var cookiesEnabled: Boolean = true,
+    var allowLocation: Boolean = false,
+    var allowCamera: Boolean = false,
+    var allowMic: Boolean = false,
+    var allowNotifications: Boolean = false,
+    var allowPopups: Boolean = false,
+    var blockedSelectors: MutableList<String> = mutableListOf()
+)
 
 object DefaultToolbar {
     val ALL = listOf(
@@ -57,7 +91,20 @@ object DefaultToolbar {
         ToolbarSlot("share", "Share"),
         ToolbarSlot("desktop", "Desktop"),
         ToolbarSlot("shot", "Screenshot"),
+        ToolbarSlot("reader", "Reader"),
+        ToolbarSlot("onehand", "One-Handed"),
         ToolbarSlot("settings", "Settings")
     )
     val DEFAULT_IDS = listOf("home", "tabs", "media", "menu")
+}
+
+object TabGroupColors {
+    val ALL = intArrayOf(
+        0xFF1769FF.toInt(), // Blue
+        0xFF188038.toInt(), // Green
+        0xFFEA4335.toInt(), // Red
+        0xFF9334E6.toInt(), // Purple
+        0xFFFBBC05.toInt()  // Yellow
+    )
+    val NAMES = arrayOf("Blue", "Green", "Red", "Purple", "Yellow")
 }

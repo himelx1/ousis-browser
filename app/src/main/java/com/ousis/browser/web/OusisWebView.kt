@@ -17,8 +17,12 @@ interface OusisWebCallbacks {
     fun onMediaScanned(json: String)
     fun onVideoDetected(url: String)
     fun onElementInspected(tag: String, html: String, css: String)
+    fun onElementBlocked(selector: String)
+    fun onReaderReady(json: String)
+    fun onMetadataReady(json: String)
     fun onPageSource(html: String)
     fun onPageText(text: String)
+    fun onScrollChangedDelta(dy: Int)
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -32,6 +36,8 @@ class OusisWebView(
     private val mobileUa: String = settings.userAgentString
     private val desktopUa =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    @Volatile var currentPageHost: String = ""
+        private set
 
     init {
         applyBrowserSettings(desktopMode)
@@ -40,6 +46,9 @@ class OusisWebView(
             @JavascriptInterface fun onMediaScanned(json: String) = cb.onMediaScanned(json)
             @JavascriptInterface fun onVideoDetected(url: String) = cb.onVideoDetected(url)
             @JavascriptInterface fun onElementInspected(tag: String, html: String, css: String) = cb.onElementInspected(tag, html, css)
+            @JavascriptInterface fun onElementBlocked(selector: String) = cb.onElementBlocked(selector)
+            @JavascriptInterface fun onReaderReady(json: String) = cb.onReaderReady(json)
+            @JavascriptInterface fun onMetadataReady(json: String) = cb.onMetadataReady(json)
             @JavascriptInterface fun onPageSource(src: String) = cb.onPageSource(src)
             @JavascriptInterface fun onPageText(txt: String) = cb.onPageText(txt)
         }, "OusisBridge")
@@ -51,7 +60,7 @@ class OusisWebView(
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val url = request?.url?.toString() ?: return null
-                if (AdBlockEngine.shouldBlock(url, OusisApp.prefs)) {
+                if (AdBlockEngine.shouldBlock(url, OusisApp.prefs, currentPageHost)) {
                     cb.onBlockedIncrement()
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
@@ -60,15 +69,30 @@ class OusisWebView(
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                cb.onPageUrl(url ?: "", true)
+                val safe = url ?: ""
+                currentPageHost = Utils.hostOf(safe)
+                applySiteRuleIfAny(currentPageHost)
+                cb.onPageUrl(safe, true)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val safe = url ?: ""
+                val host = Utils.hostOf(safe)
+                currentPageHost = host
                 cb.onPageUrl(safe, false)
-                if (OusisApp.prefs.adblockEnabled) evaluateJavascript(JsScripts.COSMETIC_ADBLOCK, null)
-                if (!incognito && safe.startsWith("http")) OusisApp.prefs.addHistory(title ?: safe, safe)
+                val prefs = OusisApp.prefs
+                if (prefs.adblockEnabled && !prefs.isAllowlisted(host)) {
+                    evaluateJavascript(JsScripts.COSMETIC_ADBLOCK, null)
+                }
+                if (host.isNotBlank()) {
+                    val rule = prefs.getSiteRule(host)
+                    if (rule.blockedSelectors.isNotEmpty()) {
+                        evaluateJavascript(JsScripts.buildCustomCssScript(rule.blockedSelectors), null)
+                    }
+                }
+                if (prefs.forceWebDark) evaluateJavascript(JsScripts.FORCE_DARK_ON, null)
+                if (!incognito && safe.startsWith("http")) prefs.addHistory(title ?: safe, safe)
             }
         }
 
@@ -78,20 +102,38 @@ class OusisWebView(
                 if (!title.isNullOrBlank()) cb.onPageTitle(title)
             }
             override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
-                callback?.invoke(origin, OusisApp.prefs.allowLocation, false)
+                val host = Utils.hostOf(origin ?: "")
+                val allow = if (host.isNotBlank()) OusisApp.prefs.getSiteRule(host).allowLocation else OusisApp.prefs.allowLocation
+                callback?.invoke(origin, allow, false)
             }
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
+                val host = Utils.hostOf(request.origin?.toString() ?: "")
+                val rule = if (host.isNotBlank()) OusisApp.prefs.getSiteRule(host) else null
                 val allow = request.resources.all { r ->
                     when (r) {
-                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> OusisApp.prefs.allowCamera
-                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> OusisApp.prefs.allowMic
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> rule?.allowCamera ?: OusisApp.prefs.allowCamera
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> rule?.allowMic ?: OusisApp.prefs.allowMic
                         else -> false
                     }
                 }
                 if (allow) request.grant(request.resources) else request.deny()
             }
         }
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        cb.onScrollChangedDelta(t - oldt)
+    }
+
+    private fun applySiteRuleIfAny(host: String) {
+        if (host.isBlank()) return
+        val rule = OusisApp.prefs.getSiteRule(host)
+        settings.javaScriptEnabled = rule.jsEnabled
+        settings.setSupportMultipleWindows(rule.allowPopups)
+        settings.javaScriptCanOpenWindowsAutomatically = rule.allowPopups
+        CookieManager.getInstance().setAcceptCookie(!incognito && rule.cookiesEnabled)
     }
 
     fun applyBrowserSettings(desktop: Boolean) {

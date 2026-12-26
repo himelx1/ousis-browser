@@ -1,256 +1,735 @@
 package com.ousis.browser.ui
 
-import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import com.ousis.browser.OusisApp
 import com.ousis.browser.R
 import com.ousis.browser.databinding.ActivityMainBinding
-import com.ousis.browser.model.*
+import com.ousis.browser.model.BrowserTab
+import com.ousis.browser.model.DefaultToolbar
+import com.ousis.browser.model.HomeShortcut
+import com.ousis.browser.model.MediaEntry
+import com.ousis.browser.model.SearchEngine
+import com.ousis.browser.model.ToolItem
 import com.ousis.browser.util.Utils
 import com.ousis.browser.web.JsScripts
 import com.ousis.browser.web.OusisWebCallbacks
 import com.ousis.browser.web.OusisWebView
-import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var binding: ActivityMainBinding
     private val webViews = mutableMapOf<String, OusisWebView>()
-    private var inspectorActive = false
-    private var isFullscreen = false
-    private var screenFilterOn = false
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var isFullscreen = false
+    private var inspectorActive = false
+    private var blockerActive = false
+    private var screenFilterOn = false
+    private var oneHandOn = false
     private var pendingMediaOpen = false
-
-    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { loadInput(it) }
-        }
-    }
+    private var readerFontSize = 17
+    private var readerLineHeight = 1.65f
+    private var readerTheme = "paper" // paper, sepia, dark
+    private var readerTitle = ""
+    private var readerHtml = ""
+    private var toolbarsHiddenByScroll = false
+    private var edgeStartX = 0f
+    private var edgeDragging = false
+    private var incognitoLockedSincePause = false
+    private val gson = Gson()
 
     private val tabsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         refreshActiveTabUi()
-        renderDesktopStrip()
-        renderBottomBar()
+    }
+    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val txt = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!txt.isNullOrBlank()) loadInput(txt)
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        if (OusisApp.tabs.isEmpty()) {
-            OusisApp.tabs.add(BrowserTab())
-            OusisApp.activeTabIndex = 0
+        tts = TextToSpeech(this, this)
+        initTabsOnLaunch()
+
+        binding.btnHomeEnginePicker.setOnClickListener { showSearchEngineSheet() }
+        binding.ivTopEngineLogo.setOnClickListener { showSearchEngineSheet() }
+        binding.ivTopLock.setOnClickListener { showSiteInfoSheet() }
+        binding.tvAdblockBadge.setOnClickListener { showAdblockShieldPopup() }
+        binding.btnHomeMedia.setOnClickListener { openMediaFinder() }
+        binding.btnQrScan.setOnClickListener { openQrHelper() }
+        binding.btnVoiceSearch.setOnClickListener { launchVoiceSearch() }
+        binding.btnTopRefresh.setOnClickListener { currentWebView()?.reload() }
+        binding.btnStripAddTab.setOnClickListener { openNewTab(currentTab()?.isIncognito == true) }
+        binding.btnStopInspector.setOnClickListener { toggleInspector(false) }
+        binding.btnStopBlocker.setOnClickListener { toggleBlocker(false) }
+
+        setupOmniboxAndAutocomplete()
+        setupAddressBarGestures()
+        setupFindBar()
+        setupReaderControls()
+        setupFloatingQuickBall()
+
+        binding.swipeRefresh.setOnRefreshListener {
+            currentWebView()?.reload()
+            binding.swipeRefresh.isRefreshing = false
         }
 
-        setupShortcuts()
-        setupOmnibox()
-        setupFindBar()
-        binding.btnStopInspector.setOnClickListener { toggleInspector(false) }
-        binding.btnStripAddTab.setOnClickListener { openNewTab(false) }
-
+        renderHomeShortcuts()
         renderBottomBar()
         refreshActiveTabUi()
-
-        intent?.dataString?.let { if (it.startsWith("http")) loadInput(it) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    binding.rvOmniboxSuggestions.visibility == View.VISIBLE -> hideOmniboxOverlay()
+                    binding.readerOverlay.visibility == View.VISIBLE -> binding.readerOverlay.visibility = View.GONE
                     inspectorActive -> toggleInspector(false)
+                    blockerActive -> toggleBlocker(false)
+                    binding.findBar.visibility == View.VISIBLE -> binding.findBar.visibility = View.GONE
                     isFullscreen -> toggleFullscreen(false)
-                    binding.findBar.visibility == View.VISIBLE -> closeFindBar()
                     currentWebView()?.canGoBack() == true && binding.swipeRefresh.visibility == View.VISIBLE -> currentWebView()?.goBack()
                     else -> finish()
                 }
             }
         })
+
+        intent?.getStringExtra("open_url")?.takeIf { it.isNotBlank() }?.let { loadInput(it) }
+        intent?.dataString?.takeIf { it.startsWith("http") }?.let { loadInput(it) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("open_url")?.takeIf { it.isNotBlank() }?.let { loadInput(it) }
+        intent.dataString?.takeIf { it.startsWith("http") }?.let { loadInput(it) }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        OusisApp.prefs.saveLastSession(OusisApp.tabs)
+        if (OusisApp.prefs.biometricLockEnabled && currentTab()?.isIncognito == true) {
+            incognitoLockedSincePause = true
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        updateEngineLogos()
-        renderDesktopStrip()
+        renderHomeShortcuts()
         renderBottomBar()
         binding.swipeRefresh.isEnabled = OusisApp.prefs.pullToRefresh
-        currentTab()?.let { webViews[it.id]?.applyBrowserSettings(it.desktopMode) }
-        applyIncognitoVisuals()
-    }
-
-    override fun onDestroy() {
-        tts?.shutdown()
-        super.onDestroy()
-    }
-
-    private fun currentTab(): BrowserTab? {
-        if (OusisApp.tabs.isEmpty()) return null
-        OusisApp.activeTabIndex = OusisApp.activeTabIndex.coerceIn(0, OusisApp.tabs.lastIndex)
-        return OusisApp.tabs[OusisApp.activeTabIndex]
-    }
-
-    private fun currentWebView(): OusisWebView? = currentTab()?.let { webViews[it.id] }
-
-    private fun applyIncognitoVisuals() {
-        val incog = currentTab()?.isIncognito == true
-        val bgColor = ContextCompat.getColor(this, if (incog) R.color.ousis_incognito_bg else R.color.ousis_bg)
-        val barColor = ContextCompat.getColor(this, if (incog) R.color.ousis_incognito_surface else R.color.ousis_surface)
-        binding.rootMain.setBackgroundColor(bgColor)
-        binding.topBar.setBackgroundColor(if (incog) barColor else bgColor)
-        binding.bottomBar.setBackgroundColor(barColor)
-        window.statusBarColor = if (incog) barColor else bgColor
-        window.navigationBarColor = barColor
-
-        binding.ivIncognitoHomeHero.visibility = if (incog) View.VISIBLE else View.GONE
-        binding.ivTopIncognitoBadge.visibility = if (incog) View.VISIBLE else View.GONE
-        binding.tvIncognitoHint.visibility = if (incog) View.VISIBLE else View.GONE
-
-        val logoText = if (incog) "ousis private" else "ousis"
-        val logo = SpannableString(logoText)
-        if (incog) {
-            logo.setSpan(ForegroundColorSpan(ContextCompat.getColor(this, R.color.ousis_incognito_accent)), 6, logoText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            binding.tvHomeLogo.setTextColor(ContextCompat.getColor(this, R.color.ousis_white))
-            binding.tvHomeTagline.text = "Incognito mode"
-            binding.tvHomeTagline.setTextColor(ContextCompat.getColor(this, R.color.ousis_incognito_accent))
-        } else {
-            logo.setSpan(ForegroundColorSpan(ContextCompat.getColor(this, R.color.ousis_blue)), 3, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            binding.tvHomeLogo.setTextColor(ContextCompat.getColor(this, R.color.ousis_text_primary))
-            binding.tvHomeTagline.text = getString(R.string.tagline)
-            binding.tvHomeTagline.setTextColor(ContextCompat.getColor(this, R.color.ousis_text_secondary))
-        }
-        binding.tvHomeLogo.text = logo
-    }
-
-    private fun setupShortcuts() {
-        bindShortcut(binding.shortcutBookmarks.root, R.drawable.ic_bookmark, "Bookmarks") {
-            startActivity(Intent(this, BookmarksActivity::class.java))
-        }
-        bindShortcut(binding.shortcutHistory.root, R.drawable.ic_history, "History") {
-            startActivity(Intent(this, HistoryActivity::class.java))
-        }
-        bindShortcut(binding.shortcutDownloads.root, R.drawable.ic_download, "Downloads") {
-            startActivity(Intent(this, DownloadsActivity::class.java))
-        }
-        bindShortcut(binding.shortcutMedia.root, R.drawable.ic_media_finder, "Media") {
-            openMediaFinder()
-        }
-        bindShortcut(binding.shortcutIncognito.root, R.drawable.ic_incognito, "Incognito") {
-            openNewTab(incognito = true)
+        binding.floatingQuickBall.visibility = if (OusisApp.prefs.floatingBallEnabled) View.VISIBLE else View.GONE
+        updateEngineIcons()
+        if (incognitoLockedSincePause && OusisApp.prefs.biometricLockEnabled && currentTab()?.isIncognito == true) {
+            promptBiometricUnlock()
         }
     }
 
-    private fun bindShortcut(root: View, iconRes: Int, label: String, onClick: () -> Unit) {
-        root.findViewById<ImageView>(R.id.shortcutIcon).setImageResource(iconRes)
-        root.findViewById<TextView>(R.id.shortcutLabel).text = label
-        root.setOnClickListener { onClick() }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (OusisApp.prefs.edgeSwipeEnabled && binding.swipeRefresh.visibility == View.VISIBLE && binding.readerOverlay.visibility != View.VISIBLE) {
+            val w = resources.displayMetrics.widthPixels
+            val edgePx = 30 * resources.displayMetrics.density
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    edgeStartX = ev.rawX
+                    edgeDragging = edgeStartX < edgePx || edgeStartX > w - edgePx
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (edgeDragging) {
+                        val dx = ev.rawX - edgeStartX
+                        if (edgeStartX < edgePx && dx > 40 && currentWebView()?.canGoBack() == true) {
+                            binding.edgeArrowLeft.visibility = View.VISIBLE
+                            binding.edgeArrowLeft.translationX = (dx * 0.25f).coerceAtMost(72f)
+                        } else if (edgeStartX > w - edgePx && dx < -40 && currentWebView()?.canGoForward() == true) {
+                            binding.edgeArrowRight.visibility = View.VISIBLE
+                            binding.edgeArrowRight.translationX = (dx * 0.25f).coerceAtLeast(-72f)
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (edgeDragging) {
+                        val dx = ev.rawX - edgeStartX
+                        val thresh = 80 * resources.displayMetrics.density
+                        if (edgeStartX < edgePx && dx > thresh && currentWebView()?.canGoBack() == true) {
+                            currentWebView()?.goBack()
+                        } else if (edgeStartX > w - edgePx && dx < -thresh && currentWebView()?.canGoForward() == true) {
+                            currentWebView()?.goForward()
+                        }
+                    }
+                    binding.edgeArrowLeft.visibility = View.GONE
+                    binding.edgeArrowRight.visibility = View.GONE
+                    binding.edgeArrowLeft.translationX = 0f
+                    binding.edgeArrowRight.translationX = 0f
+                    edgeDragging = false
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
-    private fun setupOmnibox() {
-        updateEngineLogos()
-        binding.btnHomeEnginePicker.setOnClickListener { showSearchEngineSheet() }
-        binding.ivTopEngineLogo.setOnClickListener { showSearchEngineSheet() }
+    private fun initTabsOnLaunch() {
+        if (OusisApp.tabs.isNotEmpty()) return
+        val prefs = OusisApp.prefs
+        when (prefs.startBehavior) {
+            "resume" -> {
+                val saved = prefs.loadLastSession()
+                if (saved.isNotEmpty()) {
+                    saved.forEach {
+                        OusisApp.tabs.add(BrowserTab(title = it.title, url = it.url, isPinned = it.isPinned, groupName = it.groupName, groupColor = it.groupColor, desktopMode = it.desktopMode))
+                    }
+                } else OusisApp.tabs.add(BrowserTab())
+            }
+            "custom" -> OusisApp.tabs.add(BrowserTab(url = prefs.customHomeUrl))
+            else -> OusisApp.tabs.add(BrowserTab())
+        }
+        OusisApp.activeTabIndex = 0
+    }
 
-        binding.etHomeSearch.setOnEditorActionListener { _, actionId, event ->
-            if (actionId == EditorInfo.IME_ACTION_GO || event?.keyCode == KeyEvent.KEYCODE_ENTER) {
+    private fun promptBiometricUnlock() {
+        val mgr = BiometricManager.from(this)
+        if (mgr.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) != BiometricManager.BIOMETRIC_SUCCESS) {
+            incognitoLockedSincePause = false
+            return
+        }
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                incognitoLockedSincePause = false
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                val normalIdx = OusisApp.tabs.indexOfFirst { !it.isIncognito }
+                if (normalIdx >= 0) {
+                    OusisApp.activeTabIndex = normalIdx
+                    refreshActiveTabUi()
+                }
+                incognitoLockedSincePause = false
+            }
+        })
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Unlock Incognito Tabs")
+                .setSubtitle("Verify your identity to view private tabs")
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                .build()
+        )
+    }
+
+    private fun setupOmniboxAndAutocomplete() {
+        binding.etHomeSearch.setOnEditorActionListener { _, id, _ ->
+            if (id == EditorInfo.IME_ACTION_GO || id == EditorInfo.IME_ACTION_SEARCH) {
                 loadInput(binding.etHomeSearch.text.toString()); true
             } else false
         }
-        binding.etTopUrl.setOnEditorActionListener { _, actionId, event ->
-            if (actionId == EditorInfo.IME_ACTION_GO || event?.keyCode == KeyEvent.KEYCODE_ENTER) {
+        binding.etTopUrl.setOnEditorActionListener { _, id, _ ->
+            if (id == EditorInfo.IME_ACTION_GO || id == EditorInfo.IME_ACTION_SEARCH) {
+                hideOmniboxOverlay()
                 loadInput(binding.etTopUrl.text.toString()); true
             } else false
         }
+        binding.etTopUrl.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                binding.omniboxChipsBar.visibility = View.VISIBLE
+                showSuggestions(binding.etTopUrl.text.toString())
+            }
+        }
+        binding.chipCopyUrl.setOnClickListener {
+            currentTab()?.url?.takeIf { it.isNotBlank() }?.let { Utils.copyToClipboard(this, it, "URL") }
+            hideOmniboxOverlay()
+        }
+        binding.chipShareUrl.setOnClickListener {
+            currentTab()?.url?.takeIf { it.isNotBlank() }?.let { Utils.shareText(this, it) }
+            hideOmniboxOverlay()
+        }
+        binding.chipEditUrl.setOnClickListener {
+            binding.etTopUrl.setText("")
+            binding.etTopUrl.requestFocus()
+        }
+        binding.chipCloseOmnibox.setOnClickListener { hideOmniboxOverlay() }
 
-        binding.btnTopRefresh.setOnClickListener { currentWebView()?.reload() }
-        binding.btnHomeMedia.setOnClickListener { openMediaFinder() }
-        binding.btnQrScan.setOnClickListener {
-            Toast.makeText(this, "Paste a URL or scan with your camera app", Toast.LENGTH_SHORT).show()
-            binding.etHomeSearch.requestFocus()
-        }
-        binding.btnVoiceSearch.setOnClickListener {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search on Ousis")
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val q = s?.toString() ?: ""
+                if (binding.etTopUrl.hasFocus() || (binding.etHomeSearch.hasFocus() && q.isNotBlank())) {
+                    showSuggestions(q)
+                } else {
+                    binding.rvOmniboxSuggestions.visibility = View.GONE
+                }
             }
-            runCatching { voiceLauncher.launch(intent) }.onFailure {
-                Toast.makeText(this, "Voice input unavailable", Toast.LENGTH_SHORT).show()
+            override fun afterTextChanged(s: Editable?) {}
+        }
+        binding.etTopUrl.addTextChangedListener(watcher)
+        binding.etHomeSearch.addTextChangedListener(watcher)
+        binding.rvOmniboxSuggestions.layoutManager = LinearLayoutManager(this)
+    }
+
+    private fun hideOmniboxOverlay() {
+        binding.omniboxChipsBar.visibility = View.GONE
+        binding.rvOmniboxSuggestions.visibility = View.GONE
+        binding.etTopUrl.clearFocus()
+        binding.etHomeSearch.clearFocus()
+    }
+
+    private fun showSuggestions(rawQuery: String) {
+        val q = rawQuery.trim().lowercase()
+        val matches = mutableListOf<Triple<String, String, Int>>()
+        OusisApp.prefs.getBookmarks().filter { q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q) }
+            .take(4).forEach { matches.add(Triple(it.title, it.url, R.drawable.ic_bookmark)) }
+        OusisApp.prefs.getHistory().filter { q.isEmpty() || it.title.lowercase().contains(q) || it.url.lowercase().contains(q) }
+            .take(6).forEach { h ->
+                if (matches.none { it.second == h.url }) matches.add(Triple(h.title, h.url, R.drawable.ic_history))
+            }
+        if (matches.isEmpty()) {
+            binding.rvOmniboxSuggestions.visibility = View.GONE
+            return
+        }
+        binding.rvOmniboxSuggestions.visibility = View.VISIBLE
+        binding.rvOmniboxSuggestions.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(p: ViewGroup, t: Int) =
+                object : RecyclerView.ViewHolder(LayoutInflater.from(p.context).inflate(R.layout.item_simple_row, p, false)) {}
+            override fun getItemCount() = matches.size
+            override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
+                val (title, url, icon) = matches[pos]
+                h.itemView.findViewById<ImageView>(R.id.ivRowIcon).setImageResource(icon)
+                h.itemView.findViewById<TextView>(R.id.tvRowTitle).text = title
+                h.itemView.findViewById<TextView>(R.id.tvRowSubtitle).text = url
+                h.itemView.findViewById<ImageButton>(R.id.btnRowEnd).apply {
+                    setImageResource(R.drawable.ic_forward)
+                    setOnClickListener {
+                        binding.etTopUrl.setText(url)
+                        binding.etTopUrl.setSelection(url.length)
+                    }
+                }
+                h.itemView.setOnClickListener {
+                    hideOmniboxOverlay()
+                    loadInput(url)
+                }
             }
         }
-        binding.swipeRefresh.setOnRefreshListener {
-            currentWebView()?.reload()
-            binding.swipeRefresh.isRefreshing = false
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupAddressBarGestures() {
+        var downX = 0f
+        var downY = 0f
+        binding.topBar.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = ev.rawX; downY = ev.rawY }
+                MotionEvent.ACTION_UP -> {
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    val d = resources.displayMetrics.density
+                    if (dy > 55 * d && abs(dx) < 50 * d) {
+                        captureCurrentPreview()
+                        tabsLauncher.launch(Intent(this, TabsActivity::class.java))
+                        return@setOnTouchListener true
+                    } else if (abs(dx) > 70 * d && abs(dy) < 40 * d) {
+                        cycleTab(if (dx < 0) 1 else -1)
+                        return@setOnTouchListener true
+                    }
+                }
+            }
+            false
+        }
+    }
+
+    private fun cycleTab(dir: Int) {
+        val isInc = currentTab()?.isIncognito == true
+        val sameMode = OusisApp.tabs.withIndex().filter { it.value.isIncognito == isInc }
+        if (sameMode.size > 1) {
+            val curPos = sameMode.indexOfFirst { it.index == OusisApp.activeTabIndex }.coerceAtLeast(0)
+            val nextPos = (curPos + dir + sameMode.size) % sameMode.size
+            OusisApp.activeTabIndex = sameMode[nextPos].index
+            refreshActiveTabUi()
         }
     }
 
     private fun setupFindBar() {
-        binding.etFindQuery.setOnEditorActionListener { _, _, _ ->
-            currentWebView()?.findAllAsync(binding.etFindQuery.text.toString())
-            true
-        }
-        binding.btnFindNext.setOnClickListener { currentWebView()?.findNext(true) }
+        binding.etFindQuery.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                currentWebView()?.findAllAsync(s?.toString() ?: "")
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         binding.btnFindPrev.setOnClickListener { currentWebView()?.findNext(false) }
-        binding.btnFindClose.setOnClickListener { closeFindBar() }
+        binding.btnFindNext.setOnClickListener { currentWebView()?.findNext(true) }
+        binding.btnFindClose.setOnClickListener { currentWebView()?.clearMatches(); binding.findBar.visibility = View.GONE }
     }
 
-    private fun closeFindBar() {
-        binding.findBar.visibility = View.GONE
-        currentWebView()?.clearMatches()
+    private fun setupReaderControls() {
+        binding.btnReaderPaper.setOnClickListener { readerTheme = "paper"; renderReaderHtml() }
+        binding.btnReaderSepia.setOnClickListener { readerTheme = "sepia"; renderReaderHtml() }
+        binding.btnReaderDark.setOnClickListener { readerTheme = "dark"; renderReaderHtml() }
+        binding.btnReaderFontMinus.setOnClickListener { readerFontSize = (readerFontSize - 2).coerceAtLeast(13); renderReaderHtml() }
+        binding.btnReaderFontPlus.setOnClickListener { readerFontSize = (readerFontSize + 2).coerceAtMost(28); renderReaderHtml() }
+        binding.btnReaderLineHeight.setOnClickListener {
+            readerLineHeight = if (readerLineHeight < 1.8f) 1.95f else 1.5f
+            renderReaderHtml()
+        }
+        binding.btnReaderClose.setOnClickListener { binding.readerOverlay.visibility = View.GONE }
     }
 
-    private fun updateEngineLogos() {
-        val e = OusisApp.prefs.searchEngine
-        binding.ivHomeEngineLogo.setImageResource(e.logoRes)
-        binding.ivTopEngineLogo.setImageResource(e.logoRes)
-        binding.etHomeSearch.hint = getString(R.string.omnibox_hint, e.label)
+    private fun renderReaderHtml() {
+        val (bg, fg) = when (readerTheme) {
+            "sepia" -> "#F4ECD8" to "#3B2F2F"
+            "dark" -> "#181A20" to "#EAECEF"
+            else -> "#FAF8F2" to "#181A20"
+        }
+        val doc = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>body{background:$bg;color:$fg;font-family:sans-serif;font-size:${readerFontSize}px;line-height:$readerLineHeight;padding:18px;max-width:720px;margin:0 auto;}
+            img{max-width:100%;height:auto;border-radius:10px;}a{color:#1769FF;}h1{font-size:1.5em;line-height:1.25;}</style></head>
+            <body><h1>$readerTitle</h1>$readerHtml</body></html>""".trimIndent()
+        binding.readerWebView.loadDataWithBaseURL(null, doc, "text/html", "utf-8", null)
     }
 
-    private fun openNewTab(incognito: Boolean, url: String = "") {
-        captureCurrentPreview()
-        val tab = BrowserTab(url = url, isIncognito = incognito)
-        OusisApp.tabs.add(tab)
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupFloatingQuickBall() {
+        var dX = 0f; var dY = 0f; var startX = 0f; var startY = 0f
+        binding.floatingQuickBall.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dX = v.x - ev.rawX; dY = v.y - ev.rawY
+                    startX = ev.rawX; startY = ev.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    v.x = (ev.rawX + dX).coerceIn(0f, (binding.rootMain.width - v.width).toFloat().coerceAtLeast(0f))
+                    v.y = (ev.rawY + dY).coerceIn(0f, (binding.rootMain.height - v.height - 80).toFloat().coerceAtLeast(0f))
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (abs(ev.rawX - startX) < 18 && abs(ev.rawY - startY) < 18) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Quick Ball")
+                            .setItems(arrayOf("Back", "Home", "Screenshot", "Media Finder", "Tools Menu", "Hide Quick Ball")) { _, w ->
+                                when (w) {
+                                    0 -> currentWebView()?.goBack()
+                                    1 -> { currentTab()?.url = ""; refreshActiveTabUi() }
+                                    2 -> handleToolClick("shot")
+                                    3 -> openMediaFinder()
+                                    4 -> showGridToolsSheet()
+                                    5 -> { OusisApp.prefs.floatingBallEnabled = false; binding.floatingQuickBall.visibility = View.GONE }
+                                }
+                            }.show()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun renderHomeShortcuts() {
+        binding.shortcutsRow.removeAllViews()
+        val shortcuts = OusisApp.prefs.getHomeShortcuts()
+        val isInc = currentTab()?.isIncognito == true
+        val tint = if (isInc) 0xFFA78BFA.toInt() else ContextCompat.getColor(this, R.color.ousis_icon)
+        val d = resources.displayMetrics.density
+
+        shortcuts.forEach { sc ->
+            val v = LayoutInflater.from(this).inflate(R.layout.item_shortcut, binding.shortcutsRow, false)
+            v.layoutParams = LinearLayout.LayoutParams((72 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+            val iconRes = when (sc.iconKey) {
+                "bookmarks" -> R.drawable.ic_bookmark
+                "history" -> R.drawable.ic_history
+                "downloads" -> R.drawable.ic_download
+                "media" -> R.drawable.ic_media_finder
+                "incognito" -> R.drawable.ic_incognito
+                else -> R.drawable.ic_globe
+            }
+            v.findViewById<ImageView>(R.id.shortcutIcon).apply {
+                setImageResource(iconRes)
+                setColorFilter(tint)
+            }
+            v.findViewById<TextView>(R.id.shortcutLabel).text = sc.title
+            v.setOnClickListener { openShortcut(sc) }
+            v.setOnLongClickListener { showShortcutEditDialog(sc); true }
+            binding.shortcutsRow.addView(v)
+        }
+
+        val addBtn = LayoutInflater.from(this).inflate(R.layout.item_shortcut, binding.shortcutsRow, false)
+        addBtn.layoutParams = LinearLayout.LayoutParams((72 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        addBtn.findViewById<ImageView>(R.id.shortcutIcon).apply {
+            setImageResource(R.drawable.ic_add)
+            setColorFilter(tint)
+        }
+        addBtn.findViewById<TextView>(R.id.shortcutLabel).text = "Add"
+        addBtn.setOnClickListener { showShortcutEditDialog(null) }
+        binding.shortcutsRow.addView(addBtn)
+    }
+
+    private fun openShortcut(sc: HomeShortcut) {
+        when (sc.url) {
+            "ousis://bookmarks" -> startActivity(Intent(this, BookmarksActivity::class.java))
+            "ousis://history" -> startActivity(Intent(this, HistoryActivity::class.java))
+            "ousis://downloads" -> startActivity(Intent(this, DownloadsActivity::class.java))
+            "ousis://media" -> openMediaFinder()
+            "ousis://incognito" -> openNewTab(true)
+            else -> loadInput(sc.url)
+        }
+    }
+
+    private fun showShortcutEditDialog(existing: HomeShortcut?) {
+        val etTitle = EditText(this).apply { hint = "Title"; setText(existing?.title ?: "") }
+        val etUrl = EditText(this).apply { hint = "https://example.com"; setText(existing?.url ?: "") }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(etTitle); addView(etUrl)
+        }
+        val b = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Add Shortcut" else "Edit Shortcut")
+            .setView(wrap)
+            .setPositiveButton("Save") { _, _ ->
+                val list = OusisApp.prefs.getHomeShortcuts()
+                val title = etTitle.text.toString().trim().ifBlank { "Site" }
+                val url = etUrl.text.toString().trim().ifBlank { return@setPositiveButton }
+                if (existing == null) list.add(HomeShortcut(title = title, url = url))
+                else list.firstOrNull { it.id == existing.id }?.let { it.title = title; it.url = url }
+                OusisApp.prefs.saveHomeShortcuts(list)
+                renderHomeShortcuts()
+            }
+            .setNegativeButton("Cancel", null)
+        if (existing != null) {
+            b.setNeutralButton("Delete") { _, _ ->
+                val list = OusisApp.prefs.getHomeShortcuts()
+                list.removeAll { it.id == existing.id }
+                OusisApp.prefs.saveHomeShortcuts(list)
+                renderHomeShortcuts()
+            }
+        }
+        b.show()
+    }
+
+    private fun showSiteInfoSheet() {
+        val tab = currentTab() ?: return
+        val url = tab.url
+        val host = Utils.hostOf(url)
+        val dialog = BottomSheetDialog(this)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_site_info, null)
+        v.findViewById<TextView>(R.id.tvSiteHost).text = host.ifBlank { "Ousis Home" }
+        val isHttps = url.startsWith("https://")
+        v.findViewById<TextView>(R.id.tvSiteStatus).text = when {
+            url.isBlank() -> "Internal browser page"
+            isHttps -> "Connection is secure (HTTPS)"
+            else -> "Not secure (HTTP)"
+        }
+        v.findViewById<ImageView>(R.id.ivSiteHttpsIcon).setColorFilter(if (isHttps) 0xFF188038.toInt() else 0xFFEA4335.toInt())
+
+        val container = v.findViewById<LinearLayout>(R.id.siteTogglesContainer)
+        val rule = OusisApp.prefs.getSiteRule(host)
+
+        fun addToggle(label: String, initial: Boolean, onChange: (Boolean) -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 14, 0, 14)
+            }
+            row.addView(TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(getColor(R.color.ousis_text_primary))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(Switch(this).apply {
+                isChecked = initial
+                setOnCheckedChangeListener { _, checked -> onChange(checked) }
+            })
+            container.addView(row)
+        }
+
+        if (host.isNotBlank()) {
+            addToggle("JavaScript", rule.jsEnabled) { rule.jsEnabled = it; OusisApp.prefs.saveSiteRule(rule); currentWebView()?.reload() }
+            addToggle("Cookies", rule.cookiesEnabled) { rule.cookiesEnabled = it; OusisApp.prefs.saveSiteRule(rule); currentWebView()?.reload() }
+            addToggle("Location", rule.allowLocation) { rule.allowLocation = it; OusisApp.prefs.saveSiteRule(rule) }
+            addToggle("Camera", rule.allowCamera) { rule.allowCamera = it; OusisApp.prefs.saveSiteRule(rule) }
+            addToggle("Microphone", rule.allowMic) { rule.allowMic = it; OusisApp.prefs.saveSiteRule(rule) }
+            addToggle("Notifications", rule.allowNotifications) { rule.allowNotifications = it; OusisApp.prefs.saveSiteRule(rule) }
+            addToggle("Popups", rule.allowPopups) { rule.allowPopups = it; OusisApp.prefs.saveSiteRule(rule) }
+        }
+
+        v.findViewById<View>(R.id.btnClearThisSite).setOnClickListener {
+            if (host.isNotBlank()) {
+                OusisApp.prefs.clearSiteRule(host)
+                WebStorage.getInstance().deleteOrigin("https://$host")
+                currentWebView()?.reload()
+                Toast.makeText(this, "Cleared rules & storage for $host", Toast.LENGTH_SHORT).show()
+            }
+            dialog.dismiss()
+        }
+        dialog.setContentView(v)
+        dialog.show()
+    }
+
+    private fun showAdblockShieldPopup() {
+        val tab = currentTab() ?: return
+        val host = Utils.hostOf(tab.url)
+        val allowlisted = OusisApp.prefs.isAllowlisted(host)
+        val opts = arrayOf(
+            "Global Ad & Tracker Blocker: ${if (OusisApp.prefs.adblockEnabled) "ON" else "OFF"}",
+            if (host.isNotBlank()) "Allowlist $host: ${if (allowlisted) "ON (ads allowed)" else "OFF (blocking)"}" else "No active website",
+            "Block an element on this page"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Shield · ${tab.blockedCount} blocked")
+            .setItems(opts) { _, w ->
+                when (w) {
+                    0 -> { OusisApp.prefs.adblockEnabled = !OusisApp.prefs.adblockEnabled; currentWebView()?.reload() }
+                    1 -> if (host.isNotBlank()) { OusisApp.prefs.setAllowlisted(host, !allowlisted); currentWebView()?.reload() }
+                    2 -> toggleBlocker(true)
+                }
+            }.show()
+    }
+
+    private fun showToolbarCustomizer() {
+        val dialog = BottomSheetDialog(this)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_toolbar_customizer, null)
+        val rvOpt = v.findViewById<RecyclerView>(R.id.rvToolbarOptional)
+        val rvPrev = v.findViewById<RecyclerView>(R.id.rvToolbarPreview)
+        val working = OusisApp.prefs.toolbarButtons.toMutableList()
+
+        fun refreshPreview() {
+            rvPrev.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            rvPrev.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder {
+                    val col = LinearLayout(p.context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        val d = resources.displayMetrics.density
+                        layoutParams = RecyclerView.LayoutParams((68 * d).toInt(), RecyclerView.LayoutParams.MATCH_PARENT)
+                    }
+                    val icon = ImageView(p.context).apply {
+                        id = View.generateViewId(); tag = "icon"
+                        val s = (22 * resources.displayMetrics.density).toInt()
+                        layoutParams = LinearLayout.LayoutParams(s, s)
+                    }
+                    val lbl = TextView(p.context).apply {
+                        tag = "lbl"; textSize = 10f; gravity = Gravity.CENTER
+                        setTextColor(getColor(R.color.ousis_text_primary))
+                    }
+                    col.addView(icon); col.addView(lbl)
+                    return object : RecyclerView.ViewHolder(col) {}
+                }
+                override fun getItemCount() = working.size
+                override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
+                    val id = working[pos]
+                    val col = h.itemView as LinearLayout
+                    col.findViewWithTag<ImageView>("icon").apply {
+                        setImageResource(iconForToolbarId(id))
+                        setColorFilter(getColor(R.color.ousis_icon))
+                    }
+                    col.findViewWithTag<TextView>("lbl").text = "${DefaultToolbar.ALL.firstOrNull { it.id == id }?.label ?: id} ×"
+                    col.setOnClickListener {
+                        if (working.size > 1) { working.removeAt(pos); refreshPreview() }
+                        else Toast.makeText(this@MainActivity, "Keep at least 1 button", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT, 0) {
+            override fun onMove(rv: RecyclerView, src: RecyclerView.ViewHolder, dst: RecyclerView.ViewHolder): Boolean {
+                val f = src.bindingAdapterPosition; val t = dst.bindingAdapterPosition
+                if (f in working.indices && t in working.indices && f != t) {
+                    val tmp = working[f]; working[f] = working[t]; working[t] = tmp
+                    rv.adapter?.notifyItemMoved(f, t)
+                    return true
+                }
+                return false
+            }
+            override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {}
+        }).attachToRecyclerView(rvPrev)
+
+        rvOpt.layoutManager = GridLayoutManager(this, 4)
+        val allSlots = DefaultToolbar.ALL
+        rvOpt.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onCreateViewHolder(p: ViewGroup, t: Int) =
+                object : RecyclerView.ViewHolder(LayoutInflater.from(p.context).inflate(R.layout.item_tool_cell, p, false)) {}
+            override fun getItemCount() = allSlots.size
+            override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
+                val slot = allSlots[pos]
+                h.itemView.findViewById<ImageView>(R.id.ivToolIcon).setImageResource(iconForToolbarId(slot.id))
+                h.itemView.findViewById<TextView>(R.id.tvToolLabel).text = slot.label
+                h.itemView.setOnClickListener {
+                    if (working.contains(slot.id)) Toast.makeText(this@MainActivity, "Already added", Toast.LENGTH_SHORT).show()
+                    else if (working.size >= 5) Toast.makeText(this@MainActivity, "Max 5 buttons", Toast.LENGTH_SHORT).show()
+                    else { working.add(slot.id); refreshPreview() }
+                }
+            }
+        }
+
+        v.findViewById<View>(R.id.btnToolbarReset).setOnClickListener {
+            working.clear(); working.addAll(DefaultToolbar.DEFAULT_IDS); refreshPreview()
+        }
+        v.findViewById<View>(R.id.btnToolbarCancel).setOnClickListener { dialog.dismiss() }
+        v.findViewById<View>(R.id.btnToolbarConfirm).setOnClickListener {
+            OusisApp.prefs.toolbarButtons = working.toList()
+            renderBottomBar()
+            dialog.dismiss()
+        }
+        refreshPreview()
+        dialog.setContentView(v)
+        dialog.show()
+    }
+
+    private fun currentTab(): BrowserTab? = OusisApp.tabs.getOrNull(OusisApp.activeTabIndex)
+    private fun currentWebView(): OusisWebView? = currentTab()?.let { webViews[it.id] }
+
+    private fun openNewTab(incognito: Boolean) {
+        OusisApp.tabs.add(BrowserTab(isIncognito = incognito))
         OusisApp.activeTabIndex = OusisApp.tabs.lastIndex
         refreshActiveTabUi()
-        renderDesktopStrip()
-        renderBottomBar()
-        if (url.isNotBlank()) loadInput(url)
     }
 
     private fun loadInput(raw: String) {
@@ -258,115 +737,196 @@ class MainActivity : AppCompatActivity() {
         if (url.isBlank()) return
         val tab = currentTab() ?: return
         tab.url = url
+        tab.blockedCount = 0
         val wv = getOrCreateWebView(tab)
         OusisApp.activeWebViewRef = wv
         binding.swipeRefresh.activeWebView = wv
         binding.homeContainer.visibility = View.GONE
         binding.swipeRefresh.visibility = View.VISIBLE
         binding.topBar.visibility = View.VISIBLE
-        binding.etTopUrl.setText(url)
+        updateDesktopTabStrip()
         wv.loadUrl(url)
-        renderDesktopStrip()
-        applyIncognitoVisuals()
+        updateTabUiState(tab)
     }
 
     private fun getOrCreateWebView(tab: BrowserTab): OusisWebView {
-        webViews[tab.id]?.let { existing ->
-            attachOnly(existing)
+        val existing = webViews[tab.id]
+        if (existing != null) {
+            if (existing.parent !== binding.webViewContainer) {
+                (existing.parent as? ViewGroup)?.removeView(existing)
+                binding.webViewContainer.removeAllViews()
+                binding.webViewContainer.addView(existing)
+            }
             binding.swipeRefresh.activeWebView = existing
-            OusisApp.activeWebViewRef = existing
             return existing
         }
         val wv = OusisWebView(this, tab.isIncognito, tab.desktopMode, object : OusisWebCallbacks {
-            override fun onPageTitle(title: String) = runOnUiThread { tab.title = title; renderDesktopStrip() }
+            override fun onPageTitle(title: String) = runOnUiThread { tab.title = title; updateDesktopTabStrip() }
             override fun onPageProgress(progress: Int) = runOnUiThread {
                 binding.progressBar.visibility = if (progress in 1..99) View.VISIBLE else View.GONE
                 binding.progressBar.progress = progress
             }
             override fun onPageUrl(url: String, isStart: Boolean) = runOnUiThread {
-                if (isStart) tab.blockedCount = 0
-                tab.url = url
-                if (currentTab()?.id == tab.id) {
-                    binding.etTopUrl.setText(url)
-                    updateAdblockBadge(tab.blockedCount)
-                }
+                if (url.isNotBlank()) tab.url = url
+                if (currentTab()?.id == tab.id) binding.etTopUrl.setText(tab.url)
             }
-            override fun onBlockedIncrement() {
+            override fun onBlockedIncrement() = runOnUiThread {
                 tab.blockedCount++
-                runOnUiThread { if (currentTab()?.id == tab.id) updateAdblockBadge(tab.blockedCount) }
+                if (currentTab()?.id == tab.id) binding.tvAdblockBadge.text = tab.blockedCount.toString()
             }
             override fun onMediaScanned(json: String) = runOnUiThread {
-                val found = mutableListOf<MediaEntry>()
-                runCatching {
-                    val arr = JSONArray(json)
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        found.add(MediaEntry(o.getString("url"), o.getString("type"), o.getString("name")))
-                    }
-                }
-                OusisApp.lastMediaList = found
+                val type = object : TypeToken<List<MediaEntry>>() {}.type
+                val list = runCatching { gson.fromJson<List<MediaEntry>>(json, type) }.getOrDefault(emptyList())
+                OusisApp.lastMediaList.clear()
+                OusisApp.lastMediaList.addAll(list)
                 if (pendingMediaOpen) {
                     pendingMediaOpen = false
                     startActivity(Intent(this@MainActivity, MediaFinderActivity::class.java))
                 }
             }
             override fun onVideoDetected(url: String) = runOnUiThread {
-                if (url.isBlank()) Toast.makeText(this@MainActivity, "No direct video stream found", Toast.LENGTH_SHORT).show()
+                if (url.isBlank()) Toast.makeText(this@MainActivity, "No direct video stream found on this page", Toast.LENGTH_SHORT).show()
                 else startActivity(Intent(this@MainActivity, VideoPlayerActivity::class.java).putExtra("video_url", url))
             }
             override fun onElementInspected(tag: String, html: String, css: String) = runOnUiThread {
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Element <$tag>")
-                    .setMessage("CSS:\n" + css + "\n\nHTML:\n" + html)
-                    .setPositiveButton("Copy HTML") { _, _ -> copyText("HTML", html) }
-                    .setNeutralButton("Copy CSS") { _, _ -> copyText("CSS", css) }
-                    .setNegativeButton("Close", null)
-                    .show()
+                    .setTitle("<$tag> Inspected")
+                    .setMessage("CSS:\n$css\n\nHTML:\n${html.take(600)}")
+                    .setPositiveButton("Copy CSS") { _, _ -> Utils.copyToClipboard(this@MainActivity, css, "CSS") }
+                    .setNeutralButton("Copy HTML") { _, _ -> Utils.copyToClipboard(this@MainActivity, html, "HTML") }
+                    .setNegativeButton("Close", null).show()
+            }
+            override fun onElementBlocked(selector: String) = runOnUiThread {
+                val host = Utils.hostOf(tab.url)
+                OusisApp.prefs.addBlockedSelector(host, selector)
+                Toast.makeText(this@MainActivity, "Hidden & saved rule: $selector", Toast.LENGTH_SHORT).show()
+            }
+            override fun onReaderReady(json: String) = runOnUiThread {
+                runCatching {
+                    val obj = JSONObject(json)
+                    readerTitle = obj.optString("title", tab.title)
+                    readerHtml = obj.optString("html", "")
+                    binding.readerOverlay.visibility = View.VISIBLE
+                    renderReaderHtml()
+                }.onFailure { Toast.makeText(this@MainActivity, "Reader mode unavailable for this page", Toast.LENGTH_SHORT).show() }
+            }
+            override fun onMetadataReady(json: String) = runOnUiThread {
+                runCatching {
+                    val o = JSONObject(json)
+                    val msg = "Title: ${o.optString("title")}\n\n" +
+                        "Description: ${o.optString("description").ifBlank { "(none)" }}\n\n" +
+                        "Canonical: ${o.optString("canonical")}\n\n" +
+                        "OG Image: ${o.optString("ogImage").ifBlank { "(none)" }}\n\n" +
+                        "Links: ${o.optInt("links")} · Images: ${o.optInt("images")} · Scripts: ${o.optInt("scripts")}"
+                    AlertDialog.Builder(this@MainActivity).setTitle("Page Metadata & SEO")
+                        .setMessage(msg)
+                        .setPositiveButton("Copy") { _, _ -> Utils.copyToClipboard(this@MainActivity, msg, "SEO Info") }
+                        .setNegativeButton("Close", null).show()
+                }
             }
             override fun onPageSource(html: String) = runOnUiThread {
                 OusisApp.lastPageSource = html
                 startActivity(Intent(this@MainActivity, DevToolsActivity::class.java))
             }
-            override fun onPageText(text: String) = runOnUiThread {
-                speakText(text)
+            override fun onPageText(text: String) = runOnUiThread { speakText(text) }
+            override fun onScrollChangedDelta(dy: Int) {
+                if (!OusisApp.prefs.autoHideToolbars || isFullscreen) return
+                if (dy > 18 && !toolbarsHiddenByScroll) {
+                    toolbarsHiddenByScroll = true
+                    binding.topBar.animate().translationY(-binding.topBar.height.toFloat()).setDuration(150).withEndAction { binding.topBar.visibility = View.GONE }.start()
+                    binding.bottomBar.animate().translationY(binding.bottomBar.height.toFloat()).setDuration(150).withEndAction { binding.bottomBar.visibility = View.GONE }.start()
+                } else if (dy < -12 && toolbarsHiddenByScroll) {
+                    toolbarsHiddenByScroll = false
+                    binding.topBar.visibility = View.VISIBLE
+                    binding.bottomBar.visibility = View.VISIBLE
+                    binding.topBar.animate().translationY(0f).setDuration(150).start()
+                    binding.bottomBar.animate().translationY(0f).setDuration(150).start()
+                }
             }
         })
         webViews[tab.id] = wv
-        attachOnly(wv)
-        binding.swipeRefresh.activeWebView = wv
-        OusisApp.activeWebViewRef = wv
-        return wv
-    }
-
-    private fun attachOnly(target: OusisWebView) {
         binding.webViewContainer.removeAllViews()
-        binding.webViewContainer.addView(target, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-    }
-
-    private fun updateAdblockBadge(count: Int) {
-        if (OusisApp.prefs.adblockEnabled && count > 0) {
-            binding.tvAdblockBadge.visibility = View.VISIBLE
-            binding.tvAdblockBadge.text = count.toString()
-        } else binding.tvAdblockBadge.visibility = View.GONE
+        binding.webViewContainer.addView(wv)
+        binding.swipeRefresh.activeWebView = wv
+        return wv
     }
 
     private fun refreshActiveTabUi() {
         val tab = currentTab() ?: return
+        binding.readerOverlay.visibility = View.GONE
         if (tab.url.isBlank()) {
             binding.homeContainer.visibility = View.VISIBLE
             binding.swipeRefresh.visibility = View.GONE
             binding.topBar.visibility = View.GONE
+            binding.desktopTabStrip.visibility = View.GONE
+            binding.progressBar.visibility = View.GONE
             binding.etHomeSearch.setText("")
         } else {
+            val wv = getOrCreateWebView(tab)
+            OusisApp.activeWebViewRef = wv
             binding.homeContainer.visibility = View.GONE
             binding.swipeRefresh.visibility = View.VISIBLE
             binding.topBar.visibility = View.VISIBLE
+            binding.topBar.translationY = 0f
+            binding.bottomBar.visibility = View.VISIBLE
+            binding.bottomBar.translationY = 0f
+            toolbarsHiddenByScroll = false
             binding.etTopUrl.setText(tab.url)
-            val wv = getOrCreateWebView(tab)
             if (wv.url.isNullOrBlank()) wv.loadUrl(tab.url)
-            updateAdblockBadge(tab.blockedCount)
         }
-        applyIncognitoVisuals()
+        updateTabUiState(tab)
+        updateDesktopTabStrip()
+        renderHomeShortcuts()
+        renderBottomBar()
+    }
+
+    private fun updateTabUiState(tab: BrowserTab) {
+        val isInc = tab.isIncognito
+        val bg = if (isInc) 0xFF0B0C11.toInt() else ContextCompat.getColor(this, R.color.ousis_bg)
+        val surf = if (isInc) 0xFF1A1C26.toInt() else ContextCompat.getColor(this, R.color.ousis_surface)
+        binding.rootMain.setBackgroundColor(bg)
+        binding.homeContainer.setBackgroundColor(bg)
+        binding.topBar.setBackgroundColor(surf)
+        binding.bottomBar.setBackgroundColor(surf)
+        binding.ivIncognitoHomeHero.visibility = if (isInc) View.VISIBLE else View.GONE
+        binding.tvIncognitoHint.visibility = if (isInc) View.VISIBLE else View.GONE
+        binding.ivTopIncognitoBadge.visibility = if (isInc) View.VISIBLE else View.GONE
+        binding.tvHomeLogo.text = if (isInc) "ousis private" else "ousis"
+        binding.tvHomeLogo.setTextColor(if (isInc) 0xFFA78BFA.toInt() else ContextCompat.getColor(this, R.color.ousis_text_primary))
+        binding.tvAdblockBadge.text = tab.blockedCount.toString()
+        updateEngineIcons()
+    }
+
+    private fun updateEngineIcons() {
+        val eng = OusisApp.prefs.searchEngine
+        binding.ivHomeEngineLogo.setImageResource(eng.logoRes)
+        binding.ivTopEngineLogo.setImageResource(eng.logoRes)
+    }
+
+    private fun updateDesktopTabStrip() {
+        val tab = currentTab()
+        val show = tab?.desktopMode == true && tab.url.isNotBlank()
+        binding.desktopTabStrip.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        binding.desktopTabsContainer.removeAllViews()
+        val d = resources.displayMetrics.density
+        OusisApp.tabs.filter { it.isIncognito == tab?.isIncognito }.forEach { t ->
+            val pill = TextView(this).apply {
+                text = t.title.take(18)
+                textSize = 12f
+                maxLines = 1
+                setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
+                val active = t.id == tab?.id
+                setBackgroundResource(if (active) R.drawable.bg_btn_soft_blue else R.drawable.bg_chip_idle)
+                setTextColor(if (active) ContextCompat.getColor(context, R.color.ousis_black) else ContextCompat.getColor(context, R.color.ousis_text_primary))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = (6 * d).toInt() }
+                setOnClickListener {
+                    val idx = OusisApp.tabs.indexOf(t)
+                    if (idx >= 0) { OusisApp.activeTabIndex = idx; refreshActiveTabUi() }
+                }
+            }
+            binding.desktopTabsContainer.addView(pill)
+        }
     }
 
     private fun captureCurrentPreview() {
@@ -374,48 +934,19 @@ class MainActivity : AppCompatActivity() {
         val wv = webViews[tab.id] ?: return
         if (wv.width > 0 && wv.height > 0 && binding.swipeRefresh.visibility == View.VISIBLE) {
             runCatching {
-                val bmp = Bitmap.createBitmap(wv.width, (wv.width * 0.85f).toInt().coerceAtMost(wv.height), Bitmap.Config.ARGB_8888)
-                wv.draw(Canvas(bmp))
-                tab.preview = bmp
+                val bmp = Bitmap.createBitmap(wv.width / 2, wv.height / 2, Bitmap.Config.RGB_565)
+                val c = Canvas(bmp); c.scale(0.5f, 0.5f); wv.draw(c); tab.preview = bmp
             }
         }
     }
 
-    private fun renderDesktopStrip() {
-        if (OusisApp.prefs.tabSwitchMode != TabSwitchMode.DESKTOP) {
-            binding.desktopTabStrip.visibility = View.GONE
-            return
-        }
-        binding.desktopTabStrip.visibility = View.VISIBLE
-        binding.desktopTabsContainer.removeAllViews()
-        OusisApp.tabs.forEachIndexed { idx, tab ->
-            val chip = TextView(this).apply {
-                text = tab.title.take(15) + "  ×"
-                textSize = 12f
-                setPadding(24, 10, 24, 10)
-                setTextColor(ContextCompat.getColor(context, R.color.ousis_text_primary))
-                setBackgroundResource(if (idx == OusisApp.activeTabIndex) R.drawable.bg_btn_soft_blue else R.drawable.bg_pill)
-                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                lp.marginEnd = 10
-                layoutParams = lp
-                setOnClickListener {
-                    captureCurrentPreview()
-                    OusisApp.activeTabIndex = idx
-                    refreshActiveTabUi()
-                    renderDesktopStrip()
-                }
-            }
-            binding.desktopTabsContainer.addView(chip)
-        }
-    }
-
+    @SuppressLint("ClickableViewAccessibility")
     private fun renderBottomBar() {
         binding.bottomBar.removeAllViews()
         val isInc = currentTab()?.isIncognito == true
         val modeCount = OusisApp.tabs.count { it.isIncognito == isInc }
         val iconTint = if (isInc) 0xFFA78BFA.toInt() else ContextCompat.getColor(this, R.color.ousis_icon)
-
-        val rippleTv = android.util.TypedValue()
+        val rippleTv = TypedValue()
         theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, rippleTv, true)
 
         OusisApp.prefs.toolbarButtons.forEach { id ->
@@ -426,7 +957,7 @@ class MainActivity : AppCompatActivity() {
                     text = modeCount.toString()
                     gravity = Gravity.CENTER
                     textSize = 12f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTypeface(typeface, Typeface.BOLD)
                     setTextColor(iconTint)
                     setBackgroundResource(R.drawable.bg_tab_badge)
                     isClickable = false
@@ -456,22 +987,15 @@ class MainActivity : AppCompatActivity() {
             binding.bottomBar.addView(wrap)
         }
 
-        // Swipe left/right on the bottom toolbar to switch tabs (like Chrome)
         var startX = 0f
         binding.bottomBar.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> startX = ev.rawX
-                android.view.MotionEvent.ACTION_UP -> {
+                MotionEvent.ACTION_DOWN -> startX = ev.rawX
+                MotionEvent.ACTION_UP -> {
                     val dx = ev.rawX - startX
-                    if (kotlin.math.abs(dx) > 120 * resources.displayMetrics.density / 2.5f) {
-                        val sameMode = OusisApp.tabs.withIndex().filter { it.value.isIncognito == isInc }
-                        if (sameMode.size > 1) {
-                            val curPos = sameMode.indexOfFirst { it.index == OusisApp.activeTabIndex }.coerceAtLeast(0)
-                            val nextPos = if (dx < 0) (curPos + 1) % sameMode.size else (curPos - 1 + sameMode.size) % sameMode.size
-                            OusisApp.activeTabIndex = sameMode[nextPos].index
-                            refreshActiveTabUi()
-                            return@setOnTouchListener true
-                        }
+                    if (abs(dx) > 120 * resources.displayMetrics.density / 2.5f) {
+                        cycleTab(if (dx < 0) 1 else -1)
+                        return@setOnTouchListener true
                     }
                 }
             }
@@ -490,6 +1014,8 @@ class MainActivity : AppCompatActivity() {
         "share" -> R.drawable.ic_share
         "desktop" -> R.drawable.ic_desktop
         "shot" -> R.drawable.ic_screenshot
+        "reader" -> R.drawable.ic_reader
+        "onehand" -> R.drawable.ic_one_hand
         "settings" -> R.drawable.ic_settings
         else -> R.drawable.ic_home
     }
@@ -507,6 +1033,8 @@ class MainActivity : AppCompatActivity() {
             "share" -> currentTab()?.url?.takeIf { it.isNotBlank() }?.let { Utils.shareText(this, it) }
             "desktop" -> toggleDesktopMode()
             "shot" -> handleToolClick("shot")
+            "reader" -> handleToolClick("reader")
+            "onehand" -> handleToolClick("onehand")
             "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
         }
     }
@@ -521,26 +1049,23 @@ class MainActivity : AppCompatActivity() {
         wv.evaluateJavascript(JsScripts.SCAN_ALL_MEDIA, null)
     }
 
-    // Real Bottom Sheet Search Engine Picker with vector logos (matches 1000543797.png)
     private fun showSearchEngineSheet() {
         val dialog = BottomSheetDialog(this)
-        val v = layoutInflater.inflate(R.layout.sheet_search_engine, null)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_search_engine, null)
         val rv = v.findViewById<RecyclerView>(R.id.rvEngines)
-        val engines = SearchEngine.values()
         rv.layoutManager = GridLayoutManager(this, 3)
+        val all = SearchEngine.values()
         rv.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun onCreateViewHolder(p: ViewGroup, t: Int) =
                 object : RecyclerView.ViewHolder(LayoutInflater.from(p.context).inflate(R.layout.item_engine_grid, p, false)) {}
-            override fun getItemCount() = engines.size
+            override fun getItemCount() = all.size
             override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
-                val eng = engines[pos]
-                val root = h.itemView.findViewById<View>(R.id.engineRoot)
-                root.setBackgroundResource(if (eng == OusisApp.prefs.searchEngine) R.drawable.bg_card_active else R.drawable.bg_card)
-                h.itemView.findViewById<ImageView>(R.id.ivEngineLogo).setImageResource(eng.logoRes)
-                h.itemView.findViewById<TextView>(R.id.tvEngineName).text = eng.label
+                val e = all[pos]
+                h.itemView.findViewById<ImageView>(R.id.ivEngineLogo).setImageResource(e.logoRes)
+                h.itemView.findViewById<TextView>(R.id.tvEngineName).text = e.label
                 h.itemView.setOnClickListener {
-                    OusisApp.prefs.searchEngine = eng
-                    updateEngineLogos()
+                    OusisApp.prefs.searchEngine = e
+                    updateEngineIcons()
                     dialog.dismiss()
                 }
             }
@@ -549,22 +1074,15 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    // EXACT 2-page 5x3 Grid Tools Drawer inside the Hamburger button (matches 1000544010.png & 1000544011.png!)
     private fun showGridToolsSheet() {
         val dialog = BottomSheetDialog(this)
-        val v = layoutInflater.inflate(R.layout.sheet_tools_menu, null)
+        val v = LayoutInflater.from(this).inflate(R.layout.sheet_tools_menu, null)
         val prefs = OusisApp.prefs
-        val tab = currentTab()
 
+        v.findViewById<View>(R.id.sheetBtnRefresh).setOnClickListener { dialog.dismiss(); currentWebView()?.reload() }
         v.findViewById<View>(R.id.sheetAdblockDot).visibility = if (prefs.adblockEnabled) View.VISIBLE else View.GONE
-        v.findViewById<View>(R.id.sheetBtnRefresh).setOnClickListener { currentWebView()?.reload(); dialog.dismiss() }
-        v.findViewById<View>(R.id.sheetBtnAdblock).setOnClickListener {
-            prefs.adblockEnabled = !prefs.adblockEnabled
-            Toast.makeText(this, if (prefs.adblockEnabled) "Adblock ON" else "Adblock OFF", Toast.LENGTH_SHORT).show()
-            currentWebView()?.reload()
-            dialog.dismiss()
-        }
-        v.findViewById<View>(R.id.sheetBtnDesktop).setOnClickListener { toggleDesktopMode(); dialog.dismiss() }
+        v.findViewById<View>(R.id.sheetBtnAdblock).setOnClickListener { dialog.dismiss(); showAdblockShieldPopup() }
+        v.findViewById<View>(R.id.sheetBtnDesktop).setOnClickListener { dialog.dismiss(); toggleDesktopMode() }
         v.findViewById<View>(R.id.sheetBtnCustomizeBar).setOnClickListener { dialog.dismiss(); showToolbarCustomizer() }
         v.findViewById<View>(R.id.sheetBtnSettings).setOnClickListener { dialog.dismiss(); startActivity(Intent(this, SettingsActivity::class.java)) }
 
@@ -572,76 +1090,65 @@ class MainActivity : AppCompatActivity() {
             ToolItem("history", "History", R.drawable.ic_history),
             ToolItem("downloads", "Downloads", R.drawable.ic_download),
             ToolItem("new_tab", "New tab", R.drawable.ic_add_box),
-            ToolItem("media", "Media finder", R.drawable.ic_media_finder),
-            ToolItem("save_imgs", "Save images", R.drawable.ic_images_all),
-            ToolItem("fullscreen", "Full screen", R.drawable.ic_fullscreen),
-            ToolItem("theme", "Dark mode", R.drawable.ic_brightness),
+            ToolItem("media", "Media Finder", R.drawable.ic_media_finder),
+            ToolItem("shot", "Screenshot", R.drawable.ic_screenshot),
+            ToolItem("reader", "Reader Mode", R.drawable.ic_reader),
+            ToolItem("dark_web", "Force Dark", R.drawable.ic_dark_web),
             ToolItem("translate", "Translate", R.drawable.ic_translate),
             ToolItem("tts", "Read aloud", R.drawable.ic_tts),
+            ToolItem("fullscreen", "Full screen", R.drawable.ic_fullscreen),
             ToolItem("bookmark", "Bookmark", R.drawable.ic_bookmark),
             ToolItem("share", "Share URL", R.drawable.ic_share),
             ToolItem("find", "Find in page", R.drawable.ic_find),
             ToolItem("save_page", "Save page", R.drawable.ic_save_page),
-            ToolItem("print", "Print / PDF", R.drawable.ic_print),
-            ToolItem("video", "Video player", R.drawable.ic_video)
+            ToolItem("print", "Print / PDF", R.drawable.ic_print)
         )
         val page2 = listOf(
-            ToolItem("adblock", "Ad blocker", R.drawable.ic_shield, prefs.adblockEnabled),
-            ToolItem("blk_img", "Block images", R.drawable.ic_block_img, prefs.blockImages),
-            ToolItem("blk_vid", "Block videos", R.drawable.ic_video, prefs.blockVideos),
-            ToolItem("blk_gif", "Block GIFs", R.drawable.ic_image, prefs.blockGifs),
-            ToolItem("desktop", "Desktop", R.drawable.ic_desktop, tab?.desktopMode == true),
-            ToolItem("shot", "Screenshot", R.drawable.ic_screenshot),
-            ToolItem("filter", "Screen filter", R.drawable.ic_brightness, screenFilterOn),
+            ToolItem("block_el", "Block element", R.drawable.ic_block_el),
+            ToolItem("adblock", "Ad blocker", R.drawable.ic_shield),
+            ToolItem("blk_img", "Block images", R.drawable.ic_block_img),
+            ToolItem("blk_vid", "Block videos", R.drawable.ic_video),
+            ToolItem("desktop", "Desktop", R.drawable.ic_desktop),
+            ToolItem("seo", "SEO / Meta", R.drawable.ic_info),
+            ToolItem("clip", "Clipboard", R.drawable.ic_clipboard),
+            ToolItem("onehand", "One-handed", R.drawable.ic_one_hand),
+            ToolItem("ball", "Quick ball", R.drawable.ic_ball),
             ToolItem("zoom", "Text size", R.drawable.ic_text_size),
-            ToolItem("inspector", "UI Inspector", R.drawable.ic_code, inspectorActive),
-            ToolItem("source", "Page source", R.drawable.ic_save_page),
-            ToolItem("devtools", "JS Console", R.drawable.ic_code),
-            ToolItem("site_set", "Site settings", R.drawable.ic_lock),
-            ToolItem("incognito", "Incognito", R.drawable.ic_incognito, tab?.isIncognito == true),
-            ToolItem("bookmarks", "Bookmarks", R.drawable.ic_bookmark),
+            ToolItem("filter", "Screen filter", R.drawable.ic_brightness),
+            ToolItem("inspector", "UI Inspector", R.drawable.ic_palette),
+            ToolItem("source", "Page source", R.drawable.ic_code),
+            ToolItem("site_set", "Site settings", R.drawable.ic_settings),
             ToolItem("clear", "Clear data", R.drawable.ic_delete)
         )
-
         val pages = listOf(page1, page2)
         val vp = v.findViewById<ViewPager2>(R.id.vpTools)
         val ind1 = v.findViewById<View>(R.id.indicatorPage1)
         val ind2 = v.findViewById<View>(R.id.indicatorPage2)
 
         vp.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val rv = RecyclerView(parent.context).apply {
+            override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder {
+                val rv = RecyclerView(p.context).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    layoutManager = GridLayoutManager(parent.context, 5)
+                    layoutManager = GridLayoutManager(p.context, 5)
                 }
                 return object : RecyclerView.ViewHolder(rv) {}
             }
             override fun getItemCount() = pages.size
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, pageIdx: Int) {
-                val rv = holder.itemView as RecyclerView
-                val tools = pages[pageIdx]
-                rv.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
+                val items = pages[pos]
+                (h.itemView as RecyclerView).adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     override fun onCreateViewHolder(p: ViewGroup, t: Int) =
                         object : RecyclerView.ViewHolder(LayoutInflater.from(p.context).inflate(R.layout.item_tool_cell, p, false)) {}
-                    override fun getItemCount() = tools.size
-                    override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
-                        val tool = tools[pos]
-                        val iv = h.itemView.findViewById<ImageView>(R.id.ivToolIcon)
-                        val tv = h.itemView.findViewById<TextView>(R.id.tvToolLabel)
-                        iv.setImageResource(tool.iconRes)
-                        val tint = ContextCompat.getColor(this@MainActivity, if (tool.active) R.color.ousis_blue else R.color.ousis_icon)
-                        iv.setColorFilter(tint)
-                        tv.text = tool.label
-                        tv.setTextColor(ContextCompat.getColor(this@MainActivity, if (tool.active) R.color.ousis_blue else R.color.ousis_text_primary))
-                        h.itemView.setOnClickListener {
-                            dialog.dismiss()
-                            handleToolClick(tool.id)
-                        }
+                    override fun getItemCount() = items.size
+                    override fun onBindViewHolder(ch: RecyclerView.ViewHolder, cpos: Int) {
+                        val tool = items[cpos]
+                        ch.itemView.findViewById<ImageView>(R.id.ivToolIcon).setImageResource(tool.iconRes)
+                        ch.itemView.findViewById<TextView>(R.id.tvToolLabel).text = tool.label
+                        ch.itemView.setOnClickListener { dialog.dismiss(); handleToolClick(tool.id) }
                     }
                 }
             }
         }
-
         vp.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 val on = ContextCompat.getColor(this@MainActivity, R.color.ousis_text_primary)
@@ -651,7 +1158,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Bottom dock buttons
         v.findViewById<View>(R.id.dockIncognito).setOnClickListener { dialog.dismiss(); openNewTab(true) }
         v.findViewById<View>(R.id.dockTheme).setOnClickListener { dialog.dismiss(); toggleThemeQuick() }
         v.findViewById<View>(R.id.dockBookmarks).setOnClickListener { dialog.dismiss(); startActivity(Intent(this, BookmarksActivity::class.java)) }
@@ -672,6 +1178,13 @@ class MainActivity : AppCompatActivity() {
             "new_tab" -> openNewTab(false)
             "incognito" -> openNewTab(true)
             "media", "save_imgs" -> openMediaFinder()
+            "reader" -> currentWebView()?.evaluateJavascript(JsScripts.READER_MODE_EXTRACT, null)
+                ?: Toast.makeText(this, "Open an article first", Toast.LENGTH_SHORT).show()
+            "dark_web" -> {
+                prefs.forceWebDark = !prefs.forceWebDark
+                currentWebView()?.evaluateJavascript(if (prefs.forceWebDark) JsScripts.FORCE_DARK_ON else JsScripts.FORCE_DARK_OFF, null)
+                Toast.makeText(this, if (prefs.forceWebDark) "Force Dark ON" else "Force Dark OFF", Toast.LENGTH_SHORT).show()
+            }
             "fullscreen" -> toggleFullscreen(!isFullscreen)
             "theme" -> toggleThemeQuick()
             "translate" -> tab?.url?.takeIf { it.isNotBlank() }?.let {
@@ -693,14 +1206,37 @@ class MainActivity : AppCompatActivity() {
             "print" -> currentWebView()?.let { Utils.printWebPage(this, it, tab?.title ?: "Ousis") }
             "video" -> currentWebView()?.evaluateJavascript(JsScripts.DETECT_VIDEO, null)
                 ?: Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
-            "adblock" -> { prefs.adblockEnabled = !prefs.adblockEnabled; currentWebView()?.reload() }
+            "adblock" -> showAdblockShieldPopup()
+            "block_el" -> toggleBlocker(!blockerActive)
             "blk_img" -> { prefs.blockImages = !prefs.blockImages; currentWebView()?.applyBrowserSettings(tab?.desktopMode == true); currentWebView()?.reload() }
             "blk_vid" -> { prefs.blockVideos = !prefs.blockVideos; currentWebView()?.reload() }
-            "blk_gif" -> { prefs.blockGifs = !prefs.blockGifs; currentWebView()?.reload() }
             "desktop" -> toggleDesktopMode()
             "shot" -> currentWebView()?.let { wv ->
                 val f = Utils.captureLongScreenshot(this, wv)
                 Toast.makeText(this, if (f != null) "Saved Pictures/Ousis/${f.name}" else "Capture failed", Toast.LENGTH_SHORT).show()
+            } ?: Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+            "seo" -> currentWebView()?.evaluateJavascript(JsScripts.GET_PAGE_METADATA, null)
+                ?: Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show()
+            "clip" -> {
+                val list = prefs.getClipboardHistory()
+                if (list.isEmpty()) Toast.makeText(this, "Clipboard history empty", Toast.LENGTH_SHORT).show()
+                else AlertDialog.Builder(this).setTitle("Clipboard History")
+                    .setItems(list.map { "${it.label}: ${it.text.take(60)}" }.toTypedArray()) { _, w ->
+                        Utils.copyToClipboard(this, list[w].text, list[w].label)
+                    }
+                    .setNeutralButton("Clear") { _, _ -> prefs.clearClipboardHistory() }
+                    .setNegativeButton("Close", null).show()
+            }
+            "onehand" -> {
+                oneHandOn = !oneHandOn
+                binding.oneHandSpacer.visibility = if (oneHandOn) View.VISIBLE else View.GONE
+                val lp = binding.oneHandSpacer.layoutParams
+                lp.height = if (oneHandOn) (resources.displayMetrics.heightPixels * 0.36f).toInt() else 0
+                binding.oneHandSpacer.layoutParams = lp
+            }
+            "ball" -> {
+                prefs.floatingBallEnabled = !prefs.floatingBallEnabled
+                binding.floatingQuickBall.visibility = if (prefs.floatingBallEnabled) View.VISIBLE else View.GONE
             }
             "filter" -> {
                 screenFilterOn = !screenFilterOn
@@ -709,7 +1245,6 @@ class MainActivity : AppCompatActivity() {
             "zoom" -> showTextZoomDialog()
             "inspector" -> toggleInspector(!inspectorActive)
             "source" -> currentWebView()?.evaluateJavascript(JsScripts.GET_PAGE_SOURCE, null)
-            "devtools" -> startActivity(Intent(this, DevToolsActivity::class.java))
             "site_set" -> startActivity(Intent(this, SiteSettingsActivity::class.java))
             "clear" -> confirmClearData()
         }
@@ -741,6 +1276,7 @@ class MainActivity : AppCompatActivity() {
         tab.desktopMode = !tab.desktopMode
         webViews[tab.id]?.applyBrowserSettings(tab.desktopMode)
         webViews[tab.id]?.reload()
+        updateDesktopTabStrip()
         Toast.makeText(this, if (tab.desktopMode) "Desktop Mode ON" else "Mobile Mode ON", Toast.LENGTH_SHORT).show()
     }
 
@@ -750,6 +1286,14 @@ class MainActivity : AppCompatActivity() {
         inspectorActive = enable
         binding.inspectorBanner.visibility = if (enable) View.VISIBLE else View.GONE
         wv?.evaluateJavascript(if (enable) JsScripts.INSPECTOR_ENABLE else JsScripts.INSPECTOR_DISABLE, null)
+    }
+
+    private fun toggleBlocker(enable: Boolean) {
+        val wv = currentWebView()
+        if (enable && wv == null) { Toast.makeText(this, "Open a webpage first", Toast.LENGTH_SHORT).show(); return }
+        blockerActive = enable
+        binding.blockerBanner.visibility = if (enable) View.VISIBLE else View.GONE
+        wv?.evaluateJavascript(if (enable) JsScripts.BLOCK_ELEMENT_ENABLE else JsScripts.BLOCK_ELEMENT_DISABLE, null)
     }
 
     private fun showTextZoomDialog() {
@@ -762,59 +1306,53 @@ class MainActivity : AppCompatActivity() {
                 OusisApp.prefs.textZoom = zoom
                 webViews.values.forEach { it.settings.textZoom = zoom }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun showToolbarCustomizer() {
-        val all = DefaultToolbar.ALL
-        val selected = OusisApp.prefs.toolbarButtons.toMutableSet()
-        val checked = BooleanArray(all.size) { selected.contains(all[it].id) }
-        AlertDialog.Builder(this)
-            .setTitle("Customize bottom toolbar")
-            .setMultiChoiceItems(all.map { it.label }.toTypedArray(), checked) { _, which, isChecked ->
-                if (isChecked) selected.add(all[which].id) else selected.remove(all[which].id)
-            }
-            .setPositiveButton("Confirm") { _, _ ->
-                OusisApp.prefs.toolbarButtons = if (selected.isEmpty()) DefaultToolbar.DEFAULT_IDS else selected.take(5)
-                renderBottomBar()
-            }
-            .setNeutralButton("Reset") { _, _ -> OusisApp.prefs.toolbarButtons = DefaultToolbar.DEFAULT_IDS; renderBottomBar() }
-            .setNegativeButton("Cancel", null)
-            .show()
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun speakText(text: String) {
-        if (text.isBlank()) return
-        if (tts == null) {
-            tts = TextToSpeech(this) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    tts?.language = Locale.getDefault()
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ousis_tts")
-                }
-            }
-        } else tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ousis_tts")
+        if (!ttsReady || text.isBlank()) {
+            Toast.makeText(this, "Text-to-speech unavailable", Toast.LENGTH_SHORT).show()
+            return
+        }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ousis_tts")
         Toast.makeText(this, "Reading page aloud...", Toast.LENGTH_SHORT).show()
     }
 
-    private fun copyText(label: String, text: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(this, "$label copied", Toast.LENGTH_SHORT).show()
-    }
-
     private fun confirmClearData() {
-        AlertDialog.Builder(this)
-            .setTitle("Clear browsing data")
-            .setMessage("Clear history, cookies, and web cache?")
+        AlertDialog.Builder(this).setTitle("Clear browsing data?")
+            .setMessage("Clears history, cookies, cache and WebView storage.")
             .setPositiveButton("Clear") { _, _ ->
                 OusisApp.prefs.clearHistory()
-                android.webkit.CookieManager.getInstance().removeAllCookies(null)
-                android.webkit.WebStorage.getInstance().deleteAllData()
+                CookieManager.getInstance().removeAllCookies(null)
+                WebStorage.getInstance().deleteAllData()
                 webViews.values.forEach { it.clearCache(true) }
-                Toast.makeText(this, "Cleared", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+                Toast.makeText(this, "Browsing data cleared", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun launchVoiceSearch() {
+        runCatching {
+            voiceLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search")
+            })
+        }.onFailure { Toast.makeText(this, "Voice search unavailable", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun openQrHelper() {
+        val et = EditText(this).apply { hint = "Paste QR text or URL" }
+        AlertDialog.Builder(this).setTitle("QR / Link Input").setView(et)
+            .setPositiveButton("Open") { _, _ -> loadInput(et.text.toString()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) { tts?.language = Locale.US; ttsReady = true }
+    }
+
+    override fun onDestroy() {
+        tts?.stop(); tts?.shutdown()
+        webViews.values.forEach { it.destroy() }
+        super.onDestroy()
     }
 }

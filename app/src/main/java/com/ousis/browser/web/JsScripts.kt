@@ -6,8 +6,37 @@ object JsScripts {
             if (document.getElementById('ousis-adblock-css')) return;
             var s = document.createElement('style');
             s.id = 'ousis-adblock-css';
-            s.textContent = '[class*="ad-banner"],[class*="adsbygoogle"],[id^="google_ads_"],iframe[src*="doubleclick"],iframe[src*="googlesyndication"]{display:none !important;}';
+            s.textContent = '[class*="ad-banner"],[class*="adsbygoogle"],[id^="google_ads_"],iframe[src*="doubleclick"],iframe[src*="googlesyndication"],[class*="cookie-banner"],[id*="cookie-consent"]{display:none !important;}';
             document.head && document.head.appendChild(s);
+        })();
+    """
+
+    fun buildCustomCssScript(selectors: List<String>): String {
+        if (selectors.isEmpty()) return ""
+        val css = selectors.joinToString(",") { it.replace("'", "\\'") } + "{display:none !important;}"
+        return """
+            (function(){
+                var s = document.getElementById('ousis-custom-block');
+                if (!s) { s = document.createElement('style'); s.id = 'ousis-custom-block'; (document.head || document.documentElement).appendChild(s); }
+                s.textContent = '$css';
+            })();
+        """.trimIndent()
+    }
+
+    const val FORCE_DARK_ON = """
+        (function(){
+            if (document.getElementById('ousis-force-dark')) return;
+            var s = document.createElement('style');
+            s.id = 'ousis-force-dark';
+            s.textContent = 'html{filter:invert(0.92) hue-rotate(180deg) !important;background:#111 !important;} img,video,canvas,picture,svg,iframe{filter:invert(1) hue-rotate(180deg) !important;}';
+            (document.head || document.documentElement).appendChild(s);
+        })();
+    """
+
+    const val FORCE_DARK_OFF = """
+        (function(){
+            var s = document.getElementById('ousis-force-dark');
+            if (s) s.remove();
         })();
     """
 
@@ -86,6 +115,65 @@ object JsScripts {
             window.__ousisInspectorOn = false;
             if (window.__ousisLastEl) { window.__ousisLastEl.style.outline = ''; window.__ousisLastEl = null; }
             document.removeEventListener('click', window.__ousisClickHandler, true);
+        })();
+    """
+
+    const val BLOCK_ELEMENT_ENABLE = """
+        (function(){
+            if (window.__ousisBlockerOn) return;
+            window.__ousisBlockerOn = true;
+            window.__ousisBlockHandler = function(e){
+                e.preventDefault(); e.stopPropagation();
+                var el = e.target;
+                if (!el || el === document.body || el === document.documentElement) return;
+                var sel = '';
+                if (el.id) {
+                    sel = '#' + el.id.replace(/[^a-zA-Z0-9_-]/g, '');
+                } else if (el.className && typeof el.className === 'string') {
+                    var cls = el.className.trim().split(/\s+/).filter(function(c){ return c && c.indexOf(':') < 0; }).slice(0, 2);
+                    if (cls.length) sel = el.tagName.toLowerCase() + '.' + cls.join('.');
+                }
+                if (!sel) sel = el.tagName.toLowerCase();
+                el.style.setProperty('display', 'none', 'important');
+                window.OusisBridge.onElementBlocked(sel);
+            };
+            document.addEventListener('click', window.__ousisBlockHandler, true);
+        })();
+    """
+
+    const val BLOCK_ELEMENT_DISABLE = """
+        (function(){
+            if (!window.__ousisBlockerOn) return;
+            window.__ousisBlockerOn = false;
+            document.removeEventListener('click', window.__ousisBlockHandler, true);
+        })();
+    """
+
+    const val READER_MODE_EXTRACT = """
+        (function(){
+            var title = document.title || '';
+            var article = document.querySelector('article, main, [role="main"]') || document.body;
+            var clone = article.cloneNode(true);
+            clone.querySelectorAll('script,style,nav,header,footer,aside,iframe,form,button,.ads,.ad,[class*="banner"],[class*="popup"]').forEach(function(n){ n.remove(); });
+            var html = clone.innerHTML || '';
+            var payload = JSON.stringify({title: title, html: html.substring(0, 45000)});
+            window.OusisBridge.onReaderReady(payload);
+        })();
+    """
+
+    const val GET_PAGE_METADATA = """
+        (function(){
+            function meta(sel){ var m = document.querySelector(sel); return m ? (m.content || m.href || '') : ''; }
+            var data = {
+                title: document.title || '',
+                description: meta('meta[name="description"]') || meta('meta[property="og:description"]'),
+                ogImage: meta('meta[property="og:image"]'),
+                canonical: meta('link[rel="canonical"]') || location.href,
+                links: document.querySelectorAll('a[href]').length,
+                images: document.querySelectorAll('img').length,
+                scripts: document.querySelectorAll('script').length
+            };
+            window.OusisBridge.onMetadataReady(JSON.stringify(data));
         })();
     """
 

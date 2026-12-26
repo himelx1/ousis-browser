@@ -5,72 +5,122 @@
     <LinearLayout android:id="@+id/rootMain" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="@color/ousis_bg" android:orientation="vertical">
 
-        <!-- Desktop Tab Strip -->
+        <!-- One-Handed Mode Top Spacer -->
+        <View android:id="@+id/oneHandSpacer" android:layout_width="match_parent" android:layout_height="0dp"
+            android:background="@color/ousis_bg" android:visibility="gone" />
+
+        <!-- Desktop Top Tab Strip -->
         <LinearLayout android:id="@+id/desktopTabStrip" android:layout_width="match_parent" android:layout_height="40dp"
             android:background="@color/ousis_surface" android:gravity="center_vertical"
             android:orientation="horizontal" android:paddingHorizontal="8dp" android:visibility="gone">
-            <HorizontalScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scrollbars="none">
-                <LinearLayout android:id="@+id/desktopTabsContainer" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
+            <HorizontalScrollView android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:scrollbars="none">
+                <LinearLayout android:id="@+id/desktopTabsContainer" android:layout_width="wrap_content"
+                    android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
             </HorizontalScrollView>
             <ImageButton android:id="@+id/btnStripAddTab" android:layout_width="32dp" android:layout_height="32dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="New tab" android:src="@drawable/ic_add" />
+                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="New tab"
+                android:src="@drawable/ic_add" android:tint="@color/ousis_icon" />
         </LinearLayout>
 
         <!-- Top Address Bar -->
-        <LinearLayout android:id="@+id/topBar" android:layout_width="match_parent" android:layout_height="60dp"
-            android:background="@color/ousis_bg" android:gravity="center_vertical"
+        <LinearLayout android:id="@+id/topBar" android:layout_width="match_parent" android:layout_height="58dp"
+            android:background="@color/ousis_surface" android:gravity="center_vertical"
             android:orientation="horizontal" android:paddingHorizontal="10dp" android:visibility="gone">
             <LinearLayout android:id="@+id/topOmnibox" android:layout_width="0dp" android:layout_height="44dp"
                 android:layout_weight="1" android:background="@drawable/bg_pill" android:gravity="center_vertical"
                 android:orientation="horizontal" android:paddingHorizontal="10dp">
-                <ImageView android:id="@+id/ivTopEngineLogo" android:layout_width="26dp" android:layout_height="26dp"
-                    android:contentDescription="Search engine" android:src="@drawable/logo_google" />
-                <ImageView android:id="@+id/ivTopIncognitoBadge" android:layout_width="22dp" android:layout_height="22dp"
-                    android:layout_marginStart="6dp" android:contentDescription="Incognito"
-                    android:src="@drawable/ic_incognito" android:tint="@color/ousis_incognito_accent" android:visibility="gone" />
+                <ImageView android:id="@+id/ivTopEngineLogo" android:layout_width="24dp" android:layout_height="24dp"
+                    android:contentDescription="Engine" android:src="@drawable/logo_google" />
+                <ImageView android:id="@+id/ivTopLock" android:layout_width="18dp" android:layout_height="18dp"
+                    android:layout_marginStart="6dp" android:contentDescription="Site info"
+                    android:src="@drawable/ic_lock" android:tint="@color/ousis_text_secondary" />
+                <ImageView android:id="@+id/ivTopIncognitoBadge" android:layout_width="20dp" android:layout_height="20dp"
+                    android:layout_marginStart="4dp" android:contentDescription="Incognito"
+                    android:src="@drawable/ic_incognito" android:tint="#A78BFA" android:visibility="gone" />
                 <EditText android:id="@+id/etTopUrl" android:layout_width="0dp" android:layout_height="match_parent"
-                    android:layout_marginStart="8dp" android:layout_weight="1" android:background="@null"
+                    android:layout_marginStart="6dp" android:layout_weight="1" android:background="@null"
                     android:hint="Search or type URL" android:imeOptions="actionGo" android:inputType="textUri"
-                    android:maxLines="1" android:selectAllOnFocus="true"
-                    android:textColor="@color/ousis_text_primary" android:textColorHint="@color/ousis_text_secondary" android:textSize="14sp" />
+                    android:maxLines="1" android:textColor="@color/ousis_text_primary"
+                    android:textColorHint="@color/ousis_text_secondary" android:textSize="14sp" />
                 <TextView android:id="@+id/tvAdblockBadge" android:layout_width="wrap_content" android:layout_height="22dp"
-                    android:layout_marginEnd="6dp" android:background="@drawable/bg_btn_blue" android:gravity="center"
-                    android:paddingHorizontal="7dp" android:text="0" android:textColor="@color/ousis_white"
-                    android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+                    android:layout_marginEnd="4dp" android:background="@drawable/bg_btn_soft_blue"
+                    android:gravity="center" android:paddingHorizontal="7dp" android:text="0"
+                    android:textColor="@color/ousis_black" android:textSize="11sp" android:textStyle="bold" />
                 <ImageButton android:id="@+id/btnTopRefresh" android:layout_width="32dp" android:layout_height="32dp"
-                    android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Refresh" android:src="@drawable/ic_refresh" />
+                    android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Refresh"
+                    android:src="@drawable/ic_refresh" android:tint="@color/ousis_icon" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Omnibox Quick Action Chips (Copy URL / Share / Edit URL) -->
+        <LinearLayout android:id="@+id/omniboxChipsBar" android:layout_width="match_parent" android:layout_height="40dp"
+            android:background="@color/ousis_surface" android:gravity="center_vertical"
+            android:orientation="horizontal" android:paddingHorizontal="12dp" android:visibility="gone">
+            <TextView android:id="@+id/chipCopyUrl" android:layout_width="wrap_content" android:layout_height="30dp"
+                android:background="@drawable/bg_chip_idle" android:gravity="center" android:paddingHorizontal="12dp"
+                android:text="Copy URL" android:textColor="@color/ousis_text_primary" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/chipShareUrl" android:layout_width="wrap_content" android:layout_height="30dp"
+                android:layout_marginStart="8dp" android:background="@drawable/bg_chip_idle" android:gravity="center"
+                android:paddingHorizontal="12dp" android:text="Share" android:textColor="@color/ousis_text_primary"
+                android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/chipEditUrl" android:layout_width="wrap_content" android:layout_height="30dp"
+                android:layout_marginStart="8dp" android:background="@drawable/bg_chip_idle" android:gravity="center"
+                android:paddingHorizontal="12dp" android:text="Clear &amp; Edit" android:textColor="@color/ousis_text_primary"
+                android:textSize="12sp" android:textStyle="bold" />
+            <View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
+            <TextView android:id="@+id/chipCloseOmnibox" android:layout_width="wrap_content" android:layout_height="30dp"
+                android:gravity="center" android:paddingHorizontal="8dp" android:text="Cancel"
+                android:textColor="@color/ousis_blue" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Find in Page Bar -->
         <LinearLayout android:id="@+id/findBar" android:layout_width="match_parent" android:layout_height="46dp"
             android:background="@color/ousis_surface" android:gravity="center_vertical"
-            android:orientation="horizontal" android:paddingHorizontal="12dp" android:visibility="gone">
+            android:orientation="horizontal" android:paddingHorizontal="10dp" android:visibility="gone">
             <EditText android:id="@+id/etFindQuery" android:layout_width="0dp" android:layout_height="match_parent"
-                android:layout_weight="1" android:background="@null" android:hint="Find in page..."
-                android:imeOptions="actionSearch" android:inputType="text" android:maxLines="1"
-                android:textColor="@color/ousis_text_primary" android:textColorHint="@color/ousis_text_secondary" android:textSize="14sp" />
+                android:layout_weight="1" android:background="@null" android:hint="Find in page"
+                android:maxLines="1" android:textColor="@color/ousis_text_primary"
+                android:textColorHint="@color/ousis_text_secondary" android:textSize="14sp" />
             <ImageButton android:id="@+id/btnFindPrev" android:layout_width="36dp" android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Previous" android:src="@drawable/ic_back" />
+                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Prev"
+                android:src="@drawable/ic_back" android:tint="@color/ousis_icon" />
             <ImageButton android:id="@+id/btnFindNext" android:layout_width="36dp" android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Next" android:src="@drawable/ic_chevron_right" />
+                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Next"
+                android:src="@drawable/ic_chevron_right" android:tint="@color/ousis_icon" />
             <ImageButton android:id="@+id/btnFindClose" android:layout_width="36dp" android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Close" android:src="@drawable/ic_close" />
+                android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Close"
+                android:src="@drawable/ic_close" android:tint="@color/ousis_icon" />
         </LinearLayout>
 
+        <!-- Crisp Thin #1769FF Progress Bar -->
         <ProgressBar android:id="@+id/progressBar" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="3dp" android:max="100"
+            android:progressBackgroundTint="@android:color/transparent"
             android:progressTint="@color/ousis_blue" android:visibility="gone" />
 
+        <!-- UI Inspector Banner -->
         <LinearLayout android:id="@+id/inspectorBanner" android:layout_width="match_parent" android:layout_height="40dp"
             android:background="@color/ousis_blue" android:gravity="center_vertical"
             android:orientation="horizontal" android:paddingHorizontal="14dp" android:visibility="gone">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                android:text="Inspector ON · Tap any element to copy code" android:textColor="@color/ousis_white"
-                android:textSize="12sp" android:textStyle="bold" />
+                android:text="Inspector ON · Tap any element to copy CSS/HTML"
+                android:textColor="@color/ousis_white" android:textSize="12sp" android:textStyle="bold" />
             <TextView android:id="@+id/btnStopInspector" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:paddingHorizontal="10dp" android:paddingVertical="4dp"
-                android:text="DONE" android:textColor="@color/ousis_white" android:textSize="12sp" android:textStyle="bold" />
+                android:padding="6dp" android:text="DONE" android:textColor="@color/ousis_white"
+                android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Block Element Picker Banner -->
+        <LinearLayout android:id="@+id/blockerBanner" android:layout_width="match_parent" android:layout_height="40dp"
+            android:background="#EA4335" android:gravity="center_vertical"
+            android:orientation="horizontal" android:paddingHorizontal="14dp" android:visibility="gone">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="Block Element ON · Tap any banner or popup to hide"
+                android:textColor="@color/ousis_white" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/btnStopBlocker" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:padding="6dp" android:text="DONE" android:textColor="@color/ousis_white"
+                android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Content Area -->
@@ -78,79 +128,128 @@
 
             <!-- Home / New Tab -->
             <LinearLayout android:id="@+id/homeContainer" android:layout_width="match_parent" android:layout_height="match_parent"
-                android:gravity="center_horizontal" android:orientation="vertical"
-                android:paddingHorizontal="20dp" android:paddingTop="100dp">
+                android:gravity="center" android:orientation="vertical" android:paddingHorizontal="20dp">
 
                 <ImageView android:id="@+id/ivIncognitoHomeHero" android:layout_width="56dp" android:layout_height="56dp"
                     android:layout_marginBottom="10dp" android:contentDescription="Incognito"
-                    android:src="@drawable/ic_incognito" android:tint="@color/ousis_incognito_accent" android:visibility="gone" />
+                    android:src="@drawable/ic_incognito" android:tint="#A78BFA" android:visibility="gone" />
 
                 <TextView android:id="@+id/tvHomeLogo" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-black" android:letterSpacing="-0.03"
-                    android:text="ousis" android:textColor="@color/ousis_text_primary" android:textSize="48sp" android:textStyle="bold" />
+                    android:text="ousis" android:textColor="@color/ousis_text_primary"
+                    android:textSize="48sp" android:textStyle="bold" />
 
                 <TextView android:id="@+id/tvHomeTagline" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp" android:fontFamily="sans-serif-medium"
-                    android:text="@string/tagline" android:textColor="@color/ousis_text_secondary" android:textSize="14sp" />
+                    android:layout_marginTop="2dp" android:text="Safe &amp; fast"
+                    android:textColor="@color/ousis_text_secondary" android:textSize="13sp" />
 
-                <!-- Pill Omnibox -->
                 <LinearLayout android:id="@+id/homeOmnibox" android:layout_width="match_parent" android:layout_height="56dp"
-                    android:layout_marginTop="28dp" android:background="@drawable/bg_pill"
+                    android:layout_marginTop="26dp" android:background="@drawable/bg_pill"
                     android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
 
                     <LinearLayout android:id="@+id/btnHomeEnginePicker" android:layout_width="wrap_content" android:layout_height="40dp"
-                        android:gravity="center_vertical" android:orientation="horizontal" android:paddingEnd="4dp">
+                        android:gravity="center_vertical" android:orientation="horizontal">
                         <ImageView android:id="@+id/ivHomeEngineLogo" android:layout_width="30dp" android:layout_height="30dp"
-                            android:contentDescription="Search engine" android:src="@drawable/logo_google" />
+                            android:contentDescription="Engine" android:src="@drawable/logo_google" />
                         <ImageView android:layout_width="18dp" android:layout_height="18dp"
-                            android:contentDescription="Dropdown" android:src="@drawable/ic_dropdown" />
+                            android:contentDescription="Switch" android:src="@drawable/ic_dropdown"
+                            android:tint="@color/ousis_text_secondary" />
                     </LinearLayout>
 
                     <EditText android:id="@+id/etHomeSearch" android:layout_width="0dp" android:layout_height="match_parent"
-                        android:layout_marginStart="6dp" android:layout_weight="1" android:background="@null"
-                        android:hint="Search Google or type a URL" android:imeOptions="actionGo"
-                        android:inputType="textUri" android:maxLines="1"
-                        android:textColor="@color/ousis_text_primary" android:textColorHint="@color/ousis_text_secondary" android:textSize="15sp" />
+                        android:layout_marginStart="8dp" android:layout_weight="1" android:background="@null"
+                        android:hint="Search or type URL" android:imeOptions="actionGo" android:inputType="textUri"
+                        android:maxLines="1" android:textColor="@color/ousis_text_primary"
+                        android:textColorHint="@color/ousis_text_secondary" android:textSize="15sp" />
 
                     <ImageButton android:id="@+id/btnQrScan" android:layout_width="36dp" android:layout_height="36dp"
-                        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="QR scan" android:src="@drawable/ic_qr" />
+                        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="QR"
+                        android:src="@drawable/ic_qr" android:tint="@color/ousis_icon" />
                     <ImageButton android:id="@+id/btnVoiceSearch" android:layout_width="36dp" android:layout_height="36dp"
-                        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Voice" android:src="@drawable/ic_mic" />
+                        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Voice"
+                        android:src="@drawable/ic_mic" android:tint="@color/ousis_icon" />
                     <ImageButton android:id="@+id/btnHomeMedia" android:layout_width="36dp" android:layout_height="36dp"
-                        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Media finder" android:src="@drawable/ic_media_finder" />
+                        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Media"
+                        android:src="@drawable/ic_media_finder" android:tint="@color/ousis_icon" />
                 </LinearLayout>
 
-                <!-- 5 Quick Shortcuts -->
-                <LinearLayout android:id="@+id/shortcutsRow" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="28dp" android:orientation="horizontal" android:weightSum="5">
-                    <include android:id="@+id/shortcutBookmarks" layout="@layout/item_shortcut" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                    <include android:id="@+id/shortcutHistory" layout="@layout/item_shortcut" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                    <include android:id="@+id/shortcutDownloads" layout="@layout/item_shortcut" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                    <include android:id="@+id/shortcutMedia" layout="@layout/item_shortcut" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                    <include android:id="@+id/shortcutIncognito" layout="@layout/item_shortcut" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
-                </LinearLayout>
+                <!-- Dynamic Custom Home Shortcuts (Manageable) -->
+                <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp" android:scrollbars="none">
+                    <LinearLayout android:id="@+id/shortcutsRow" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" />
+                </HorizontalScrollView>
 
                 <TextView android:id="@+id/tvIncognitoHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:layout_marginTop="28dp" android:background="@drawable/bg_card_incognito"
-                    android:gravity="center" android:padding="14dp"
-                    android:text="You've gone Incognito · History, cookies &amp; site data are not saved"
-                    android:textColor="@color/ousis_incognito_accent" android:textSize="13sp" android:textStyle="bold" android:visibility="gone" />
+                    android:layout_marginTop="20dp" android:gravity="center"
+                    android:text="You're in Incognito mode · History, cookies &amp; cache aren't saved"
+                    android:textColor="#A78BFA" android:textSize="12sp" android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Custom WebView-safe SwipeRefreshLayout -->
+            <!-- Active WebView -->
             <com.ousis.browser.web.WebViewSwipeRefreshLayout android:id="@+id/swipeRefresh"
                 android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone">
                 <FrameLayout android:id="@+id/webViewContainer" android:layout_width="match_parent" android:layout_height="match_parent" />
             </com.ousis.browser.web.WebViewSwipeRefreshLayout>
+
+            <!-- Live Autocomplete Dropdown -->
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvOmniboxSuggestions"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:background="@color/ousis_surface" android:maxHeight="260dp"
+                android:paddingVertical="4dp" android:visibility="gone" />
+
+            <!-- Reader Mode Overlay -->
+            <LinearLayout android:id="@+id/readerOverlay" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:background="#FAF8F2" android:orientation="vertical" android:visibility="gone">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+                    android:background="@color/ousis_surface" android:gravity="center_vertical"
+                    android:orientation="horizontal" android:paddingHorizontal="12dp">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="Reader Mode" android:textColor="@color/ousis_text_primary"
+                        android:textSize="14sp" android:textStyle="bold" />
+                    <View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <TextView android:id="@+id/btnReaderPaper" android:layout_width="34dp" android:layout_height="28dp"
+                        android:background="#FAF8F2" android:gravity="center" android:text="P" android:textColor="#111111" android:textStyle="bold" />
+                    <TextView android:id="@+id/btnReaderSepia" android:layout_width="34dp" android:layout_height="28dp"
+                        android:layout_marginStart="6dp" android:background="#F4ECD8" android:gravity="center" android:text="S" android:textColor="#3B2F2F" android:textStyle="bold" />
+                    <TextView android:id="@+id/btnReaderDark" android:layout_width="34dp" android:layout_height="28dp"
+                        android:layout_marginStart="6dp" android:background="#181A20" android:gravity="center" android:text="D" android:textColor="#FFFFFF" android:textStyle="bold" />
+                    <TextView android:id="@+id/btnReaderFontMinus" android:layout_width="32dp" android:layout_height="28dp"
+                        android:layout_marginStart="10dp" android:gravity="center" android:text="A-" android:textColor="@color/ousis_text_primary" android:textStyle="bold" />
+                    <TextView android:id="@+id/btnReaderFontPlus" android:layout_width="32dp" android:layout_height="28dp"
+                        android:gravity="center" android:text="A+" android:textColor="@color/ousis_text_primary" android:textStyle="bold" />
+                    <TextView android:id="@+id/btnReaderLineHeight" android:layout_width="32dp" android:layout_height="28dp"
+                        android:gravity="center" android:text="≡" android:textColor="@color/ousis_text_primary" android:textSize="16sp" android:textStyle="bold" />
+                    <ImageButton android:id="@+id/btnReaderClose" android:layout_width="34dp" android:layout_height="34dp"
+                        android:layout_marginStart="4dp" android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Close reader" android:src="@drawable/ic_close" android:tint="@color/ousis_icon" />
+                </LinearLayout>
+                <WebView android:id="@+id/readerWebView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+            </LinearLayout>
+
+            <!-- Edge Swipe Back/Forward Floating Blue Arrow Pills -->
+            <ImageView android:id="@+id/edgeArrowLeft" android:layout_width="42dp" android:layout_height="42dp"
+                android:layout_gravity="start|center_vertical" android:layout_marginStart="8dp"
+                android:background="@drawable/bg_circle_blue" android:padding="10dp"
+                android:src="@drawable/ic_back" android:tint="@color/ousis_white" android:visibility="gone" />
+            <ImageView android:id="@+id/edgeArrowRight" android:layout_width="42dp" android:layout_height="42dp"
+                android:layout_gravity="end|center_vertical" android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_circle_blue" android:padding="10dp"
+                android:src="@drawable/ic_forward" android:tint="@color/ousis_white" android:visibility="gone" />
+
+            <!-- Floating Quick Ball -->
+            <ImageView android:id="@+id/floatingQuickBall" android:layout_width="48dp" android:layout_height="48dp"
+                android:layout_gravity="end|bottom" android:layout_marginEnd="14dp" android:layout_marginBottom="20dp"
+                android:background="@drawable/bg_circle_blue" android:contentDescription="Quick ball"
+                android:padding="12dp" android:src="@drawable/ic_ball" android:tint="@color/ousis_white"
+                android:visibility="gone" />
         </FrameLayout>
 
-        <!-- Bottom Bar -->
+        <!-- Bottom Toolbar -->
         <LinearLayout android:id="@+id/bottomBar" android:layout_width="match_parent" android:layout_height="58dp"
-            android:background="@color/ousis_surface" android:gravity="center_vertical"
-            android:orientation="horizontal" android:paddingHorizontal="8dp" />
+            android:background="@color/ousis_surface" android:gravity="center_vertical" android:orientation="horizontal" />
     </LinearLayout>
 
-    <!-- Screen filter / dim overlay -->
+    <!-- Screen Dim/Filter Overlay -->
     <View android:id="@+id/screenFilterOverlay" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="#66000000" android:clickable="false" android:focusable="false" android:visibility="gone" />
+        android:background="#66FF9800" android:clickable="false" android:focusable="false" android:visibility="gone" />
 </FrameLayout>

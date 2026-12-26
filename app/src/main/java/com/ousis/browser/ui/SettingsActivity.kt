@@ -7,8 +7,8 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.CookieManager
-import android.webkit.WebStorage
+import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -19,108 +19,210 @@ import androidx.recyclerview.widget.RecyclerView
 import com.ousis.browser.OusisApp
 import com.ousis.browser.R
 import com.ousis.browser.databinding.ActivityListBinding
-import com.ousis.browser.model.DefaultToolbar
 import com.ousis.browser.model.SearchEngine
 import com.ousis.browser.model.TabSwitchMode
 
-data class SettingRow(val icon: Int, val title: String, val subtitle: String, val value: String = "", val onClick: () -> Unit)
-
 class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityListBinding
+    private data class Row(
+        val category: String,
+        val title: String,
+        val subtitle: String,
+        val icon: Int,
+        val isHeader: Boolean = false,
+        val action: () -> Unit = {}
+    )
     private var query = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityListBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.tvTitle.text = "Settings"
-        binding.btnAction.visibility = View.INVISIBLE
-        binding.etSearch.hint = "Search settings"
+
+        binding.tvListTitle.text = "Settings"
+        binding.btnListAction.text = ""
+        binding.etListSearch.hint = "Search settings..."
         binding.btnBack.setOnClickListener { finish() }
         binding.rvList.layoutManager = LinearLayoutManager(this)
-        binding.etSearch.addTextChangedListener(object : TextWatcher {
+        binding.etListSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                query = s?.toString()?.trim()?.lowercase() ?: ""; render()
+                query = s?.toString()?.trim()?.lowercase() ?: ""
+                refresh()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-        render()
+        refresh()
     }
 
-    private fun buildRows(): List<SettingRow> {
+    private fun buildRows(): List<Row> {
         val p = OusisApp.prefs
+        val startLabel = when (p.startBehavior) {
+            "custom" -> "Custom URL (${p.customHomeUrl})"
+            "resume" -> "Resume last session"
+            else -> "Ousis Home"
+        }
         return listOf(
-            SettingRow(p.searchEngine.logoRes, "Search engine", "Default omnibox search", p.searchEngine.label) {
+            // Browse
+            Row("Browse", "Search Engine", p.searchEngine.label, R.drawable.ic_search) {
                 val all = SearchEngine.values()
-                AlertDialog.Builder(this).setTitle("Search engine")
-                    .setSingleChoiceItems(all.map { it.label }.toTypedArray(), all.indexOf(p.searchEngine)) { d, i ->
-                        p.searchEngine = all[i]; render(); d.dismiss()
+                AlertDialog.Builder(this).setTitle("Search Engine")
+                    .setSingleChoiceItems(all.map { it.label }.toTypedArray(), all.indexOf(p.searchEngine)) { d, w ->
+                        p.searchEngine = all[w]; refresh(); d.dismiss()
                     }.show()
             },
-            SettingRow(R.drawable.ic_palette, "Theme", "Light, Dark, or follow System", p.themeMode.replaceFirstChar { it.uppercase() }) {
-                val modes = arrayOf("light", "dark", "system")
-                val labels = arrayOf("Light", "Dark", "System")
-                AlertDialog.Builder(this).setTitle("Theme")
-                    .setSingleChoiceItems(labels, modes.indexOf(p.themeMode).coerceAtLeast(1)) { d, i ->
-                        p.themeMode = modes[i]; OusisApp.applyTheme(modes[i]); d.dismiss()
+            Row("Browse", "Homepage & Start Behavior", startLabel, R.drawable.ic_home) {
+                val opts = arrayOf("Ousis Home", "Custom URL", "Resume last session")
+                val keys = arrayOf("home", "custom", "resume")
+                AlertDialog.Builder(this).setTitle("On Launch")
+                    .setSingleChoiceItems(opts, keys.indexOf(p.startBehavior).coerceAtLeast(0)) { d, w ->
+                        p.startBehavior = keys[w]
+                        d.dismiss()
+                        if (keys[w] == "custom") {
+                            val et = EditText(this).apply { setText(p.customHomeUrl) }
+                            AlertDialog.Builder(this).setTitle("Custom Homepage URL").setView(et)
+                                .setPositiveButton("Save") { _, _ -> p.customHomeUrl = et.text.toString().trim(); refresh() }
+                                .setNegativeButton("Cancel", null).show()
+                        } else refresh()
                     }.show()
             },
-            SettingRow(R.drawable.ic_grid, "Tab Switch Mode", "Grid, Classic, or Desktop strip", p.tabSwitchMode.label) {
+            Row("Browse", "New tab on last close", if (p.newTabOnLastClose) "ON" else "OFF", R.drawable.ic_add_box) {
+                p.newTabOnLastClose = !p.newTabOnLastClose; refresh()
+            },
+            Row("Browse", "Tab Switch Mode", p.tabSwitchMode.label, R.drawable.ic_grid) {
                 val modes = TabSwitchMode.values()
                 AlertDialog.Builder(this).setTitle("Tab Switch Mode")
-                    .setSingleChoiceItems(modes.map { it.label }.toTypedArray(), modes.indexOf(p.tabSwitchMode)) { d, i ->
-                        p.tabSwitchMode = modes[i]; render(); d.dismiss()
+                    .setSingleChoiceItems(modes.map { it.label }.toTypedArray(), modes.indexOf(p.tabSwitchMode)) { d, w ->
+                        p.tabSwitchMode = modes[w]; refresh(); d.dismiss()
                     }.show()
             },
-            SettingRow(R.drawable.ic_tools, "Customize bottom toolbar", "Choose up to 5 buttons", "${p.toolbarButtons.size} items") {
-                val all = DefaultToolbar.ALL
-                val sel = p.toolbarButtons.toMutableSet()
-                val chk = BooleanArray(all.size) { sel.contains(all[it].id) }
-                AlertDialog.Builder(this).setTitle("Customize bottom toolbar")
-                    .setMultiChoiceItems(all.map { it.label }.toTypedArray(), chk) { _, w, c -> if (c) sel.add(all[w].id) else sel.remove(all[w].id) }
-                    .setPositiveButton("Confirm") { _, _ -> p.toolbarButtons = if (sel.isEmpty()) DefaultToolbar.DEFAULT_IDS else sel.take(5); render() }
-                    .setNeutralButton("Reset") { _, _ -> p.toolbarButtons = DefaultToolbar.DEFAULT_IDS; render() }
-                    .setNegativeButton("Cancel", null).show()
+            // Appearance
+            Row("Appearance", "App Theme", p.themeMode.replaceFirstChar { it.uppercase() }, R.drawable.ic_palette) {
+                val opts = arrayOf("Light", "Dark", "System")
+                val keys = arrayOf("light", "dark", "system")
+                AlertDialog.Builder(this).setTitle("Theme")
+                    .setSingleChoiceItems(opts, keys.indexOf(p.themeMode).coerceAtLeast(1)) { d, w ->
+                        p.themeMode = keys[w]; OusisApp.applyTheme(keys[w]); refresh(); d.dismiss()
+                    }.show()
             },
-            SettingRow(R.drawable.ic_shield, "Adblock", "Block ads & tracker hosts", if (p.adblockEnabled) "On" else "Off") { p.adblockEnabled = !p.adblockEnabled; render() },
-            SettingRow(R.drawable.ic_block_img, "Block Images", "Save mobile data", if (p.blockImages) "On" else "Off") { p.blockImages = !p.blockImages; render() },
-            SettingRow(R.drawable.ic_video, "Block Videos", "Stop video preloading", if (p.blockVideos) "On" else "Off") { p.blockVideos = !p.blockVideos; render() },
-            SettingRow(R.drawable.ic_image, "Block GIFs", "Stop animated GIFs", if (p.blockGifs) "On" else "Off") { p.blockGifs = !p.blockGifs; render() },
-            SettingRow(R.drawable.ic_refresh, "Pull down to refresh", "Only at very top of page", if (p.pullToRefresh) "On" else "Off") { p.pullToRefresh = !p.pullToRefresh; render() },
-            SettingRow(R.drawable.ic_lock, "Site settings", "Location, camera, mic, JS, pop-ups") { startActivity(Intent(this, SiteSettingsActivity::class.java)) },
-            SettingRow(R.drawable.ic_delete, "Clear browsing data", "History, cookies & web storage") {
-                AlertDialog.Builder(this).setTitle("Clear browsing data")
-                    .setMessage("Remove history, cookies, and web cache?")
-                    .setPositiveButton("Clear") { _, _ ->
-                        p.clearHistory(); CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData()
-                        Toast.makeText(this, "Cleared", Toast.LENGTH_SHORT).show()
-                    }.setNegativeButton("Cancel", null).show()
+            Row("Appearance", "Force Dark Mode for Websites", if (p.forceWebDark) "ON" else "OFF", R.drawable.ic_dark_web) {
+                p.forceWebDark = !p.forceWebDark; refresh()
+            },
+            Row("Appearance", "Auto-Hide Toolbars on Scroll", if (p.autoHideToolbars) "ON" else "OFF", R.drawable.ic_collapse) {
+                p.autoHideToolbars = !p.autoHideToolbars; refresh()
+            },
+            Row("Appearance", "Edge Swipe Back & Forward", if (p.edgeSwipeEnabled) "ON" else "OFF", R.drawable.ic_forward) {
+                p.edgeSwipeEnabled = !p.edgeSwipeEnabled; refresh()
+            },
+            Row("Appearance", "Floating Quick Ball", if (p.floatingBallEnabled) "ON" else "OFF", R.drawable.ic_ball) {
+                p.floatingBallEnabled = !p.floatingBallEnabled; refresh()
+            },
+            Row("Appearance", "Pull-to-Refresh", if (p.pullToRefresh) "ON" else "OFF", R.drawable.ic_refresh) {
+                p.pullToRefresh = !p.pullToRefresh; refresh()
+            },
+            Row("Appearance", "Default Text Zoom", "${p.textZoom}%", R.drawable.ic_text_size) {
+                val opts = arrayOf("80%", "90%", "100%", "115%", "130%", "150%")
+                val vals = intArrayOf(80, 90, 100, 115, 130, 150)
+                AlertDialog.Builder(this).setTitle("Text Zoom")
+                    .setItems(opts) { _, w -> p.textZoom = vals[w]; refresh() }.show()
+            },
+            // Privacy & Security
+            Row("Privacy & Security", "Ad & Tracker Blocker", if (p.adblockEnabled) "ON" else "OFF", R.drawable.ic_shield) {
+                p.adblockEnabled = !p.adblockEnabled; refresh()
+            },
+            Row("Privacy & Security", "Adblock Allowlist", "${p.getAllowlist().size} site(s)", R.drawable.ic_check) {
+                val list = p.getAllowlist().toList()
+                if (list.isEmpty()) Toast.makeText(this, "No allowlisted sites", Toast.LENGTH_SHORT).show()
+                else AlertDialog.Builder(this).setTitle("Tap a site to remove")
+                    .setItems(list.toTypedArray()) { _, w -> p.setAllowlisted(list[w], false); refresh() }
+                    .setNegativeButton("Close", null).show()
+            },
+            Row("Privacy & Security", "Biometric Incognito Lock", if (p.biometricLockEnabled) "ON" else "OFF", R.drawable.ic_lock) {
+                p.biometricLockEnabled = !p.biometricLockEnabled; refresh()
+            },
+            Row("Privacy & Security", "Site Settings", "JS, Cookies, Location, Camera, Mic", R.drawable.ic_settings) {
+                startActivity(Intent(this, SiteSettingsActivity::class.java))
+            },
+            Row("Privacy & Security", "Clipboard History", "${p.getClipboardHistory().size} saved item(s)", R.drawable.ic_clipboard) {
+                val list = p.getClipboardHistory()
+                if (list.isEmpty()) Toast.makeText(this, "Clipboard history empty", Toast.LENGTH_SHORT).show()
+                else AlertDialog.Builder(this).setTitle("Recent Copied Items")
+                    .setItems(list.map { "${it.label}: ${it.text.take(60)}" }.toTypedArray()) { _, w ->
+                        com.ousis.browser.util.Utils.copyToClipboard(this, list[w].text, list[w].label)
+                    }
+                    .setNeutralButton("Clear") { _, _ -> p.clearClipboardHistory(); refresh() }
+                    .setNegativeButton("Close", null).show()
+            },
+            // Downloads & Media
+            Row("Downloads & Media", "Warn on Mobile Data Downloads", if (p.warnMobileDownload) "ON" else "OFF", R.drawable.ic_download) {
+                p.warnMobileDownload = !p.warnMobileDownload; refresh()
+            },
+            Row("Downloads & Media", "Block Images", if (p.blockImages) "ON" else "OFF", R.drawable.ic_block_img) {
+                p.blockImages = !p.blockImages; refresh()
+            },
+            Row("Downloads & Media", "Block Videos", if (p.blockVideos) "ON" else "OFF", R.drawable.ic_video) {
+                p.blockVideos = !p.blockVideos; refresh()
+            },
+            Row("Downloads & Media", "Block GIFs", if (p.blockGifs) "ON" else "OFF", R.drawable.ic_image) {
+                p.blockGifs = !p.blockGifs; refresh()
+            },
+            Row("Downloads & Media", "Block Audio", if (p.blockAudio) "ON" else "OFF", R.drawable.ic_tts) {
+                p.blockAudio = !p.blockAudio; refresh()
+            },
+            // Advanced
+            Row("Advanced", "Developer Tools", "Page source & JS Console", R.drawable.ic_code) {
+                startActivity(Intent(this, DevToolsActivity::class.java))
+            },
+            Row("Advanced", "About Ousis", "Version 2.2.0 · Chromium WebView", R.drawable.ic_info) {
+                Toast.makeText(this, "Ousis Browser v2.2.0", Toast.LENGTH_SHORT).show()
             }
         )
     }
 
-    private fun render() {
-        val rows = buildRows().filter { query.isEmpty() || it.title.lowercase().contains(query) || it.subtitle.lowercase().contains(query) }
-        binding.rvList.adapter = object : RecyclerView.Adapter<RowVH>() {
-            override fun onCreateViewHolder(p: ViewGroup, t: Int) =
-                RowVH(LayoutInflater.from(p.context).inflate(R.layout.item_simple_row, p, false))
-            override fun getItemCount() = rows.size
-            override fun onBindViewHolder(h: RowVH, pos: Int) {
-                val r = rows[pos]
-                h.icon.setImageResource(r.icon)
-                h.title.text = r.title
-                h.subtitle.text = r.subtitle
-                if (r.value.isNotEmpty()) { h.value.visibility = View.VISIBLE; h.value.text = r.value } else h.value.visibility = View.GONE
-                h.itemView.setOnClickListener { r.onClick() }
+    private fun refresh() {
+        val raw = buildRows().filter {
+            query.isEmpty() || it.title.lowercase().contains(query) ||
+                it.subtitle.lowercase().contains(query) || it.category.lowercase().contains(query)
+        }
+        val grouped = mutableListOf<Row>()
+        var lastCat = ""
+        raw.forEach { r ->
+            if (r.category != lastCat) {
+                lastCat = r.category
+                grouped.add(Row(r.category, r.category, "", 0, isHeader = true))
+            }
+            grouped.add(r)
+        }
+        binding.emptyStateView.visibility = if (raw.isEmpty()) View.VISIBLE else View.GONE
+        binding.tvEmptyTitle.text = "No matching settings"
+        binding.rvList.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemViewType(position: Int) = if (grouped[position].isHeader) 0 else 1
+            override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder {
+                return if (t == 0) {
+                    val tv = TextView(p.context).apply {
+                        textSize = 12f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(getColor(R.color.ousis_blue))
+                        setPadding(16, 28, 16, 8)
+                    }
+                    object : RecyclerView.ViewHolder(tv) {}
+                } else {
+                    object : RecyclerView.ViewHolder(LayoutInflater.from(p.context).inflate(R.layout.item_simple_row, p, false)) {}
+                }
+            }
+            override fun getItemCount() = grouped.size
+            override fun onBindViewHolder(h: RecyclerView.ViewHolder, pos: Int) {
+                val r = grouped[pos]
+                if (r.isHeader) {
+                    (h.itemView as TextView).text = r.title.uppercase()
+                } else {
+                    h.itemView.findViewById<ImageView>(R.id.ivRowIcon).setImageResource(r.icon)
+                    h.itemView.findViewById<TextView>(R.id.tvRowTitle).text = r.title
+                    h.itemView.findViewById<TextView>(R.id.tvRowSubtitle).text = r.subtitle
+                    h.itemView.findViewById<ImageButton>(R.id.btnRowEnd).setImageResource(R.drawable.ic_chevron_right)
+                    h.itemView.setOnClickListener { r.action() }
+                }
             }
         }
-    }
-
-    class RowVH(v: View) : RecyclerView.ViewHolder(v) {
-        val icon: ImageView = v.findViewById(R.id.ivRowIcon)
-        val title: TextView = v.findViewById(R.id.tvRowTitle)
-        val subtitle: TextView = v.findViewById(R.id.tvRowSubtitle)
-        val value: TextView = v.findViewById(R.id.tvRowValue)
     }
 }
