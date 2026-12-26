@@ -567,11 +567,7 @@ class MainActivity : AppCompatActivity() {
     private fun showInspectorDialog(tag: String, html: String, css: String) {
         AlertDialog.Builder(this)
             .setTitle("Element <$tag>")
-            .setMessage("CSS:
-$css
-
-HTML:
-$html")
+            .setMessage("CSS:\n$css\n\nHTML:\n$html")
             .setPositiveButton("Copy HTML") { _, _ -> copyText("HTML", html) }
             .setNeutralButton("Copy CSS") { _, _ -> copyText("CSS", css) }
             .setNegativeButton("Close", null)
