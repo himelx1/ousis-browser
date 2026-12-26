@@ -56,6 +56,7 @@ object DefaultToolbar {
         ToolbarSlot("refresh", "Refresh"),
         ToolbarSlot("share", "Share"),
         ToolbarSlot("desktop", "Desktop"),
+        ToolbarSlot("shot", "Screenshot"),
         ToolbarSlot("settings", "Settings")
     )
     val DEFAULT_IDS = listOf("home", "tabs", "media", "menu")

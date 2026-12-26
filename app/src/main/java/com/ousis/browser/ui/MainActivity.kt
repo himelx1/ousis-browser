@@ -411,31 +411,71 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderBottomBar() {
         binding.bottomBar.removeAllViews()
+        val isInc = currentTab()?.isIncognito == true
+        val modeCount = OusisApp.tabs.count { it.isIncognito == isInc }
+        val iconTint = if (isInc) 0xFFA78BFA.toInt() else ContextCompat.getColor(this, R.color.ousis_icon)
+
+        val rippleTv = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, rippleTv, true)
+
         OusisApp.prefs.toolbarButtons.forEach { id ->
+            val iconSize = (24 * resources.displayMetrics.density).toInt()
+            val badgeSize = (26 * resources.displayMetrics.density).toInt()
             val view: View = if (id == "tabs") {
                 TextView(this).apply {
-                    text = OusisApp.tabs.size.toString()
+                    text = modeCount.toString()
                     gravity = Gravity.CENTER
                     textSize = 12f
-                    setTextColor(ContextCompat.getColor(context, R.color.ousis_icon))
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(iconTint)
                     setBackgroundResource(R.drawable.bg_tab_badge)
-                    val s = (26 * resources.displayMetrics.density).toInt()
-                    layoutParams = LinearLayout.LayoutParams(s, s)
+                    isClickable = false
+                    isFocusable = false
+                    layoutParams = LinearLayout.LayoutParams(badgeSize, badgeSize)
                 }
             } else {
-                ImageButton(this).apply {
+                ImageView(this).apply {
                     setImageResource(iconForToolbarId(id))
-                    background = null
-                    setColorFilter(ContextCompat.getColor(context, R.color.ousis_icon))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setColorFilter(iconTint)
+                    isClickable = false
+                    isFocusable = false
+                    layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
                 }
             }
             val wrap = LinearLayout(this).apply {
                 gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(rippleTv.resourceId)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                contentDescription = id
                 addView(view)
                 setOnClickListener { handleToolbarAction(id) }
             }
             binding.bottomBar.addView(wrap)
+        }
+
+        // Swipe left/right on the bottom toolbar to switch tabs (like Chrome)
+        var startX = 0f
+        binding.bottomBar.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> startX = ev.rawX
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dx = ev.rawX - startX
+                    if (kotlin.math.abs(dx) > 120 * resources.displayMetrics.density / 2.5f) {
+                        val sameMode = OusisApp.tabs.withIndex().filter { it.value.isIncognito == isInc }
+                        if (sameMode.size > 1) {
+                            val curPos = sameMode.indexOfFirst { it.index == OusisApp.activeTabIndex }.coerceAtLeast(0)
+                            val nextPos = if (dx < 0) (curPos + 1) % sameMode.size else (curPos - 1 + sameMode.size) % sameMode.size
+                            OusisApp.activeTabIndex = sameMode[nextPos].index
+                            refreshActiveTabUi()
+                            return@setOnTouchListener true
+                        }
+                    }
+                }
+            }
+            false
         }
     }
 
@@ -449,6 +489,7 @@ class MainActivity : AppCompatActivity() {
         "refresh" -> R.drawable.ic_refresh
         "share" -> R.drawable.ic_share
         "desktop" -> R.drawable.ic_desktop
+        "shot" -> R.drawable.ic_screenshot
         "settings" -> R.drawable.ic_settings
         else -> R.drawable.ic_home
     }
@@ -465,6 +506,7 @@ class MainActivity : AppCompatActivity() {
             "refresh" -> currentWebView()?.reload()
             "share" -> currentTab()?.url?.takeIf { it.isNotBlank() }?.let { Utils.shareText(this, it) }
             "desktop" -> toggleDesktopMode()
+            "shot" -> handleToolClick("shot")
             "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
         }
     }
