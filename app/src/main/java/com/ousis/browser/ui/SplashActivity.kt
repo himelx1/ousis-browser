@@ -23,12 +23,8 @@ class SplashActivity : AppCompatActivity() {
         binding = ActivitySplashBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Color only the letter 'i' in "ousis" with solid Ousis blue
         val logo = SpannableString("ousis")
-        logo.setSpan(
-            ForegroundColorSpan(ContextCompat.getColor(this, R.color.ousis_blue)),
-            3, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
+        logo.setSpan(ForegroundColorSpan(ContextCompat.getColor(this, R.color.ousis_blue)), 3, 4, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         binding.tvSplashLogo.text = logo
 
         val terms = SpannableString(getString(R.string.terms_link))
@@ -38,7 +34,7 @@ class SplashActivity : AppCompatActivity() {
             pausedForTerms = true
             AlertDialog.Builder(this)
                 .setTitle("Terms & Policies")
-                .setMessage("Ousis stores your history, bookmarks, and preferences locally on your device. Incognito tabs do not save browsing history or cookies.")
+                .setMessage("Ousis stores history, bookmarks, and preferences locally on your device. Incognito tabs do not save browsing history or cookies.")
                 .setPositiveButton("Close") { _, _ -> launchMain() }
                 .setCancelable(false)
                 .show()
@@ -46,7 +42,7 @@ class SplashActivity : AppCompatActivity() {
 
         Handler(Looper.getMainLooper()).postDelayed({
             if (!pausedForTerms && !isFinishing) launchMain()
-        }, 1200)
+        }, 1100)
     }
 
     private fun launchMain() {

@@ -9,6 +9,22 @@
         <item name="android:navigationBarColor">@color/ousis_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <item name="bottomSheetDialogTheme">@style/Theme.Ousis.BottomSheet</item>
+    </style>
+
+    <style name="Theme.Ousis.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Ousis.BottomSheet</item>
+    </style>
+
+    <style name="Widget.Ousis.BottomSheet" parent="Widget.Material3.BottomSheet">
+        <item name="backgroundTint">@color/ousis_surface</item>
+        <item name="shapeAppearanceOverlay">@style/Shape.Ousis.Sheet</item>
+    </style>
+
+    <style name="Shape.Ousis.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">26dp</item>
+        <item name="cornerSizeTopRight">26dp</item>
     </style>
 
     <style name="Theme.Ousis.Splash" parent="Theme.Ousis">

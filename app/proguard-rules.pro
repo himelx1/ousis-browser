@@ -1,2 +1,1 @@
 -keep class com.ousis.browser.model.** { *; }
--keepattributes *Annotation*

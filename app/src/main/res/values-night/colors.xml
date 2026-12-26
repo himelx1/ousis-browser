@@ -2,17 +2,19 @@
 <resources>
     <color name="ousis_blue">#1769FF</color>
     <color name="ousis_blue_soft">#22355C</color>
-    <color name="ousis_blue_border">#9BB8FF</color>
-    <color name="ousis_bg">#121212</color>
-    <color name="ousis_surface">#1E1F22</color>
-    <color name="ousis_surface_alt">#2A2C30</color>
-    <color name="ousis_divider">#2F3136</color>
+    <color name="ousis_blue_border">#8FB4FF</color>
+    <color name="ousis_bg">#111214</color>
+    <color name="ousis_surface">#1D1F23</color>
+    <color name="ousis_surface_alt">#2A2D33</color>
+    <color name="ousis_divider">#2F3238</color>
     <color name="ousis_text_primary">#F4F5F7</color>
     <color name="ousis_text_secondary">#9AA0A6</color>
-    <color name="ousis_icon">#F1F3F4</color>
+    <color name="ousis_icon">#F2F4F7</color>
     <color name="ousis_danger">#F28B82</color>
     <color name="ousis_success">#81C995</color>
-    <color name="ousis_incognito_bg">#0C0D10</color>
+    <color name="ousis_incognito_bg">#0B0C11</color>
+    <color name="ousis_incognito_surface">#1A1C26</color>
+    <color name="ousis_incognito_accent">#A78BFA</color>
     <color name="ousis_white">#FFFFFF</color>
     <color name="ousis_black">#111318</color>
 </resources>

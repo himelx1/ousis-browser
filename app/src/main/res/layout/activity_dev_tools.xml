@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/ousis_bg" android:orientation="vertical" android:padding="14dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageButton android:id="@+id/btnBack" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="@drawable/bg_circle_surface" android:contentDescription="Back" android:src="@drawable/ic_back" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="center" android:text="DevTools" android:textColor="@color/ousis_text_primary"
+            android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:id="@+id/btnCopyOutput" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:padding="8dp" android:text="Copy" android:textColor="@color/ousis_blue"
+            android:textSize="14sp" android:textStyle="bold" />
+    </LinearLayout>
+    <EditText android:id="@+id/etJsInput" android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_marginTop="8dp" android:background="@drawable/bg_pill"
+        android:hint="Run JS e.g. document.title" android:paddingHorizontal="14dp"
+        android:textColor="@color/ousis_text_primary" android:textColorHint="@color/ousis_text_secondary" android:textSize="13sp" />
+    <TextView android:id="@+id/btnRunJs" android:layout_width="match_parent" android:layout_height="42dp"
+        android:layout_marginTop="8dp" android:background="@drawable/bg_btn_blue" android:gravity="center"
+        android:text="Run JavaScript" android:textColor="@color/ousis_white" android:textSize="13sp" android:textStyle="bold" />
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="12dp"
+        android:layout_weight="1" android:background="@drawable/bg_card" android:padding="12dp">
+        <TextView android:id="@+id/tvOutput" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:fontFamily="monospace" android:textIsSelectable="true"
+            android:textColor="@color/ousis_text_primary" android:textSize="12sp" />
+    </ScrollView>
+</LinearLayout>

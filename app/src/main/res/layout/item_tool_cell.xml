@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="84dp"
+    android:background="?attr/selectableItemBackground" android:gravity="center"
+    android:orientation="vertical" android:paddingHorizontal="4dp">
+    <ImageView android:id="@+id/ivToolIcon" android:layout_width="26dp" android:layout_height="26dp"
+        android:contentDescription="Tool" android:src="@drawable/ic_tools" />
+    <TextView android:id="@+id/tvToolLabel" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:ellipsize="end" android:gravity="center"
+        android:maxLines="2" android:text="Tool" android:textColor="@color/ousis_text_primary"
+        android:textSize="11sp" android:textStyle="bold" />
+</LinearLayout>

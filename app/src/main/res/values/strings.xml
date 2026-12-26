@@ -4,12 +4,4 @@
     <string name="tagline">Safe &amp; fast</string>
     <string name="terms_link">Terms &amp; Policies</string>
     <string name="omnibox_hint">Search %1$s or type a URL</string>
-    <string name="search_tabs_hint">Search your tabs</string>
-    <string name="search_settings_hint">Search settings</string>
-    <string name="cancel">Cancel</string>
-    <string name="confirm">Confirm</string>
-    <string name="reset">Reset</string>
-    <string name="save">Save</string>
-    <string name="clear">Clear</string>
-    <string name="close">Close</string>
 </resources>

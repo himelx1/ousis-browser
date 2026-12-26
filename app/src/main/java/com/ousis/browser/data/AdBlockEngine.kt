@@ -10,10 +10,8 @@ object AdBlockEngine {
         "popads.net", "popcash.net", "propellerads.com", "adsterra.com",
         "mgid.com", "revcontent.com", "scorecardresearch.com", "quantserve.com",
         "advertising.com", "adroll.com", "rubiconproject.com", "pubmatic.com",
-        "openx.net", "casalemedia.com", "media.net", "amazon-adsystem.com",
-        "moatads.com", "hotjar.com", "mixpanel.com", "amplitude.com"
+        "openx.net", "casalemedia.com", "media.net", "amazon-adsystem.com"
     )
-
     private val gifExt = listOf(".gif")
     private val imgExt = listOf(".png", ".jpg", ".jpeg", ".webp", ".bmp", ".svg", ".ico")
     private val videoExt = listOf(".mp4", ".webm", ".mkv", ".mov", ".m3u8", ".mpd")
@@ -24,7 +22,6 @@ object AdBlockEngine {
         val uri = runCatching { Uri.parse(lower) }.getOrNull() ?: return false
         val host = uri.host ?: return false
         val path = uri.path ?: ""
-
         if (prefs.adblockEnabled) {
             if (blockedHosts.any { host == it || host.endsWith(".$it") }) return true
             if (path.contains("/ads/") || path.contains("adsbygoogle")) return true

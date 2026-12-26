@@ -11,36 +11,49 @@ object JsScripts {
         })();
     """
 
-    const val EXTRACT_IMAGES = """
+    const val SCAN_ALL_MEDIA = """
         (function(){
-            var urls = [];
-            var seen = {};
-            var imgs = document.querySelectorAll('img');
-            for (var i = 0; i < imgs.length; i++) {
-                var src = imgs[i].currentSrc || imgs[i].src || '';
-                if (src && src.indexOf('http') === 0 && !seen[src]) {
-                    seen[src] = true;
-                    urls.push(src);
-                }
+            var out = [], seen = {};
+            function add(url, type){
+                if(!url || url.indexOf('http') !== 0 || seen[url]) return;
+                seen[url] = true;
+                var name = url.split('?')[0].split('/').pop() || type;
+                out.push({url: url, type: type, name: name});
             }
-            window.OusisBridge.onImagesExtracted(JSON.stringify(urls));
+            document.querySelectorAll('img').forEach(function(el){
+                var u = el.currentSrc || el.src || '';
+                var t = u.toLowerCase().indexOf('.gif') >= 0 ? 'gif' : 'image';
+                add(u, t);
+            });
+            document.querySelectorAll('video').forEach(function(el){
+                add(el.currentSrc || el.src || '', 'video');
+                el.querySelectorAll('source').forEach(function(s){ add(s.src || '', 'video'); });
+            });
+            document.querySelectorAll('audio').forEach(function(el){
+                add(el.currentSrc || el.src || '', 'audio');
+                el.querySelectorAll('source').forEach(function(s){ add(s.src || '', 'audio'); });
+            });
+            document.querySelectorAll('a[href],link[href]').forEach(function(el){
+                var h = el.href || '';
+                var l = h.toLowerCase();
+                if(l.indexOf('.pdf') >= 0) add(h, 'pdf');
+                else if(l.match(/\.(ttf|otf|woff2?)(\?|$)/)) add(h, 'font');
+                else if(l.match(/\.(mp3|wav|ogg|m4a|flac)(\?|$)/)) add(h, 'audio');
+                else if(l.match(/\.(mp4|webm|mov|mkv)(\?|$)/)) add(h, 'video');
+                else if(l.match(/\.gif(\?|$)/)) add(h, 'gif');
+            });
+            window.OusisBridge.onMediaScanned(JSON.stringify(out));
         })();
     """
 
     const val DETECT_VIDEO = """
         (function(){
-            var videos = document.querySelectorAll('video');
-            for (var i = 0; i < videos.length; i++) {
-                var src = videos[i].currentSrc || videos[i].src;
-                if (src && src.indexOf('http') === 0) {
-                    window.OusisBridge.onVideoDetected(src);
-                    return;
-                }
-                var source = videos[i].querySelector('source');
-                if (source && source.src && source.src.indexOf('http') === 0) {
-                    window.OusisBridge.onVideoDetected(source.src);
-                    return;
-                }
+            var vs = document.querySelectorAll('video');
+            for (var i = 0; i < vs.length; i++) {
+                var u = vs[i].currentSrc || vs[i].src || '';
+                if (u.indexOf('http') === 0) { window.OusisBridge.onVideoDetected(u); return; }
+                var s = vs[i].querySelector('source');
+                if (s && s.src && s.src.indexOf('http') === 0) { window.OusisBridge.onVideoDetected(s.src); return; }
             }
             window.OusisBridge.onVideoDetected('');
         })();
@@ -52,19 +65,16 @@ object JsScripts {
             window.__ousisInspectorOn = true;
             window.__ousisLastEl = null;
             window.__ousisClickHandler = function(e){
-                e.preventDefault();
-                e.stopPropagation();
+                e.preventDefault(); e.stopPropagation();
                 var el = e.target;
                 if (window.__ousisLastEl) window.__ousisLastEl.style.outline = '';
                 el.style.outline = '3px solid #1769FF';
                 window.__ousisLastEl = el;
                 var cs = window.getComputedStyle(el);
-                var cssSummary = 'color: ' + cs.color + '; background: ' + cs.backgroundColor +
+                var css = 'color: ' + cs.color + '; background: ' + cs.backgroundColor +
                     '; font-size: ' + cs.fontSize + '; font-weight: ' + cs.fontWeight +
-                    '; padding: ' + cs.padding + '; margin: ' + cs.margin +
-                    '; border-radius: ' + cs.borderRadius + '; display: ' + cs.display + ';';
-                var html = (el.outerHTML || '').substring(0, 6000);
-                window.OusisBridge.onElementInspected(el.tagName.toLowerCase(), html, cssSummary);
+                    '; padding: ' + cs.padding + '; border-radius: ' + cs.borderRadius + ';';
+                window.OusisBridge.onElementInspected(el.tagName.toLowerCase(), (el.outerHTML || '').substring(0, 5000), css);
             };
             document.addEventListener('click', window.__ousisClickHandler, true);
         })();
@@ -74,10 +84,7 @@ object JsScripts {
         (function(){
             if (!window.__ousisInspectorOn) return;
             window.__ousisInspectorOn = false;
-            if (window.__ousisLastEl) {
-                window.__ousisLastEl.style.outline = '';
-                window.__ousisLastEl = null;
-            }
+            if (window.__ousisLastEl) { window.__ousisLastEl.style.outline = ''; window.__ousisLastEl = null; }
             document.removeEventListener('click', window.__ousisClickHandler, true);
         })();
     """
@@ -85,7 +92,14 @@ object JsScripts {
     const val GET_PAGE_SOURCE = """
         (function(){
             var src = document.documentElement ? document.documentElement.outerHTML : '';
-            window.OusisBridge.onPageSource(src.substring(0, 25000));
+            window.OusisBridge.onPageSource(src.substring(0, 30000));
+        })();
+    """
+
+    const val GET_PAGE_TEXT = """
+        (function(){
+            var txt = document.body ? document.body.innerText : '';
+            window.OusisBridge.onPageText(txt.substring(0, 3500));
         })();
     """
 }

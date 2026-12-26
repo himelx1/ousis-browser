@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/ousis_bg" android:orientation="vertical" android:padding="14dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageButton android:id="@+id/btnBack" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="@drawable/bg_circle_surface" android:contentDescription="Back" android:src="@drawable/ic_back" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="center" android:text="Media Finder" android:textColor="@color/ousis_text_primary"
+            android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:id="@+id/btnSelectAll" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:padding="8dp" android:text="All" android:textColor="@color/ousis_blue"
+            android:textSize="14sp" android:textStyle="bold" />
+    </LinearLayout>
+
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:scrollbars="none">
+        <LinearLayout android:id="@+id/chipRow" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <TextView android:id="@+id/btnFindNow" android:layout_width="match_parent" android:layout_height="44dp"
+        android:layout_marginTop="10dp" android:background="@drawable/bg_btn_blue" android:gravity="center"
+        android:text="Find Media on Page" android:textColor="@color/ousis_white" android:textSize="14sp" android:textStyle="bold" />
+
+    <TextView android:id="@+id/tvMediaStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:textColor="@color/ousis_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvMedia"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="6dp" android:layout_weight="1" />
+
+    <TextView android:id="@+id/btnDownloadSelected" android:layout_width="match_parent" android:layout_height="50dp"
+        android:layout_marginTop="8dp" android:background="@drawable/bg_btn_blue" android:gravity="center"
+        android:text="Download Selected (0)" android:textColor="@color/ousis_white" android:textSize="15sp" android:textStyle="bold" />
+</LinearLayout>

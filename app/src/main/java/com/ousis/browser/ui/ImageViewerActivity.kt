@@ -11,17 +11,14 @@ import kotlin.concurrent.thread
 
 class ImageViewerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityImageViewerBinding
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityImageViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
         val url = intent.getStringExtra("image_url") ?: ""
         binding.btnBack.setOnClickListener { finish() }
         binding.btnShare.setOnClickListener { if (url.isNotBlank()) Utils.shareText(this, url) }
         binding.btnSave.setOnClickListener { if (url.isNotBlank()) Utils.startDownload(this, url) }
-
         if (url.isNotBlank()) {
             thread {
                 val bmp = runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/bg_sheet_top" android:orientation="vertical" android:paddingTop="12dp">
+
+    <!-- Top action strip inside drawer -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="46dp"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="16dp">
+        <ImageButton android:id="@+id/sheetBtnRefresh" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Refresh" android:src="@drawable/ic_refresh" />
+        <FrameLayout android:id="@+id/sheetBtnAdblock" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="6dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center"
+                android:contentDescription="Adblock" android:src="@drawable/ic_shield" />
+            <View android:id="@+id/sheetAdblockDot" android:layout_width="9dp" android:layout_height="9dp"
+                android:layout_gravity="top|end" android:layout_margin="5dp" android:background="@drawable/bg_red_dot" />
+        </FrameLayout>
+        <View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
+        <ImageButton android:id="@+id/sheetBtnDesktop" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Desktop mode" android:src="@drawable/ic_desktop" />
+        <ImageButton android:id="@+id/sheetBtnCustomizeBar" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Toolbar" android:src="@drawable/ic_grid" />
+        <ImageButton android:id="@+id/sheetBtnSettings" android:layout_width="40dp" android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Settings" android:src="@drawable/ic_settings" />
+    </LinearLayout>
+
+    <!-- 2-page indicator bar -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="3dp"
+        android:layout_marginHorizontal="16dp" android:layout_marginTop="4dp" android:orientation="horizontal" android:weightSum="2">
+        <View android:id="@+id/indicatorPage1" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="@color/ousis_text_primary" />
+        <View android:id="@+id/indicatorPage2" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="@color/ousis_divider" />
+    </LinearLayout>
+
+    <!-- Swipeable 2-page 5x3 grid -->
+    <androidx.viewpager2.widget.ViewPager2 android:id="@+id/vpTools"
+        android:layout_width="match_parent" android:layout_height="264dp" android:layout_marginTop="10dp" />
+
+    <!-- Bottom dock inside drawer -->
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/ousis_divider" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="54dp"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
+        <ImageButton android:id="@+id/dockIncognito" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Incognito" android:src="@drawable/ic_incognito" />
+        <ImageButton android:id="@+id/dockTheme" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Theme" android:src="@drawable/ic_brightness" />
+        <ImageButton android:id="@+id/dockBookmarks" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Bookmarks" android:src="@drawable/ic_bookmark" />
+        <ImageButton android:id="@+id/dockVideo" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Video Player" android:src="@drawable/ic_video" />
+        <ImageButton android:id="@+id/dockClose" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close" android:src="@drawable/ic_power" />
+    </LinearLayout>
+</LinearLayout>

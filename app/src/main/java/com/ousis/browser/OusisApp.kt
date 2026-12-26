@@ -1,9 +1,11 @@
 package com.ousis.browser
 
 import android.app.Application
+import android.webkit.WebView
 import androidx.appcompat.app.AppCompatDelegate
 import com.ousis.browser.data.PrefsManager
 import com.ousis.browser.model.BrowserTab
+import com.ousis.browser.model.MediaEntry
 
 class OusisApp : Application() {
     override fun onCreate() {
@@ -22,7 +24,9 @@ class OusisApp : Application() {
         val tabs = mutableListOf<BrowserTab>()
         var activeTabIndex = 0
         var lastClosedTab: BrowserTab? = null
-        var extractedImages = mutableListOf<String>()
+        var lastMediaList = mutableListOf<MediaEntry>()
+        var lastPageSource = ""
+        var activeWebViewRef: WebView? = null
 
         fun applyTheme(mode: String) {
             when (mode) {

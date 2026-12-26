@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.webkit.WebView
@@ -18,32 +20,32 @@ import java.io.FileOutputStream
 
 object Utils {
     fun resolveUrlOrSearch(input: String): String {
-        val trimmed = input.trim()
-        if (trimmed.isEmpty()) return ""
-        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
-        if (!trimmed.contains(" ") && trimmed.contains(".")) return "https://$trimmed"
-        return OusisApp.prefs.searchEngine.queryUrl + Uri.encode(trimmed)
+        val t = input.trim()
+        if (t.isEmpty()) return ""
+        if (t.startsWith("http://") || t.startsWith("https://")) return t
+        if (!t.contains(" ") && t.contains(".")) return "https://$t"
+        return OusisApp.prefs.searchEngine.queryUrl + Uri.encode(t)
     }
 
-    fun startDownload(context: Context, url: String, userAgent: String? = null, contentDisposition: String? = null, mimeType: String? = null) {
+    fun startDownload(context: Context, url: String, ua: String? = null, disp: String? = null, mime: String? = null) {
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            Toast.makeText(context, "Unsupported download link", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Unsupported link", Toast.LENGTH_SHORT).show()
             return
         }
         try {
-            val guessedMime = mimeType ?: MimeTypeMap.getSingleton()
+            val guessedMime = mime ?: MimeTypeMap.getSingleton()
                 .getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(url)) ?: "*/*"
-            val fileName = URLUtil.guessFileName(url, contentDisposition, guessedMime)
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
+            val fileName = URLUtil.guessFileName(url, disp, guessedMime)
+            val req = DownloadManager.Request(Uri.parse(url)).apply {
                 setTitle(fileName)
                 setDescription("Downloading via Ousis")
                 setMimeType(guessedMime)
-                userAgent?.let { addRequestHeader("User-Agent", it) }
+                ua?.let { addRequestHeader("User-Agent", it) }
                 setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             }
             val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val id = dm.enqueue(request)
+            val id = dm.enqueue(req)
             OusisApp.prefs.addDownload(DownloadRecord(id, fileName, url, guessedMime))
             Toast.makeText(context, "Downloading $fileName", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
@@ -53,28 +55,29 @@ object Utils {
 
     fun captureLongScreenshot(context: Context, webView: WebView): File? {
         return try {
-            val width = webView.width.coerceAtLeast(1)
-            val contentHeight = (webView.contentHeight * webView.scale).toInt().coerceAtLeast(webView.height)
-            val safeHeight = contentHeight.coerceAtMost(8000)
-            val bitmap = Bitmap.createBitmap(width, safeHeight, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            webView.draw(canvas)
+            val w = webView.width.coerceAtLeast(1)
+            val h = ((webView.contentHeight * webView.scale).toInt()).coerceIn(webView.height.coerceAtLeast(1), 8000)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            webView.draw(Canvas(bmp))
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Ousis")
             if (!dir.exists()) dir.mkdirs()
-            val file = File(dir, "ousis_shot_${System.currentTimeMillis()}.png")
-            FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 95, out) }
-            bitmap.recycle()
+            val file = File(dir, "ousis_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+            bmp.recycle()
             file
-        } catch (e: Exception) {
-            null
-        }
+        } catch (_: Exception) { null }
+    }
+
+    fun printWebPage(context: Context, webView: WebView, title: String) {
+        val pm = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+        val adapter = webView.createPrintDocumentAdapter(title.ifBlank { "OusisPage" })
+        pm.print("Ousis - ${title.take(24)}", adapter, PrintAttributes.Builder().build())
     }
 
     fun shareText(context: Context, text: String) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
-        }
-        context.startActivity(Intent.createChooser(intent, "Share via"))
+        }, "Share via"))
     }
 }

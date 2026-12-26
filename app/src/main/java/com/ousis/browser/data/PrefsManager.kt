@@ -3,15 +3,10 @@ package com.ousis.browser.data
 import android.content.Context
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
-import com.ousis.browser.model.BookmarkItem
-import com.ousis.browser.model.DefaultToolbar
-import com.ousis.browser.model.DownloadRecord
-import com.ousis.browser.model.HistoryItem
-import com.ousis.browser.model.SearchEngine
-import com.ousis.browser.model.TabSwitchMode
+import com.ousis.browser.model.*
 
 class PrefsManager(context: Context) {
-    private val sp = context.getSharedPreferences("ousis_prefs", Context.MODE_PRIVATE)
+    private val sp = context.getSharedPreferences("ousis_prefs_v2", Context.MODE_PRIVATE)
     private val gson = Gson()
 
     var themeMode: String
@@ -19,20 +14,12 @@ class PrefsManager(context: Context) {
         set(v) = sp.edit().putString("theme_mode", v).apply()
 
     var searchEngine: SearchEngine
-        get() = runCatching {
-            SearchEngine.valueOf(sp.getString("search_engine", "GOOGLE") ?: "GOOGLE")
-        }.getOrDefault(SearchEngine.GOOGLE)
+        get() = runCatching { SearchEngine.valueOf(sp.getString("search_engine", "GOOGLE") ?: "GOOGLE") }.getOrDefault(SearchEngine.GOOGLE)
         set(v) = sp.edit().putString("search_engine", v.name).apply()
 
     var tabSwitchMode: TabSwitchMode
-        get() = runCatching {
-            TabSwitchMode.valueOf(sp.getString("tab_mode", "GRID") ?: "GRID")
-        }.getOrDefault(TabSwitchMode.GRID)
+        get() = runCatching { TabSwitchMode.valueOf(sp.getString("tab_mode", "GRID") ?: "GRID") }.getOrDefault(TabSwitchMode.GRID)
         set(v) = sp.edit().putString("tab_mode", v.name).apply()
-
-    var addressBarBottom: Boolean
-        get() = sp.getBoolean("address_bottom", false)
-        set(v) = sp.edit().putBoolean("address_bottom", v).apply()
 
     var adblockEnabled: Boolean
         get() = sp.getBoolean("adblock", true)
@@ -57,6 +44,10 @@ class PrefsManager(context: Context) {
     var pullToRefresh: Boolean
         get() = sp.getBoolean("pull_refresh", true)
         set(v) = sp.edit().putBoolean("pull_refresh", v).apply()
+
+    var textZoom: Int
+        get() = sp.getInt("text_zoom", 100)
+        set(v) = sp.edit().putInt("text_zoom", v).apply()
 
     var javaScriptEnabled: Boolean
         get() = sp.getBoolean("js_enabled", true)
@@ -92,70 +83,37 @@ class PrefsManager(context: Context) {
         }
         set(v) = sp.edit().putString("toolbar_buttons", gson.toJson(v)).apply()
 
-    fun getHistory(): MutableList<HistoryItem> {
-        val raw = sp.getString("history_list", null) ?: return mutableListOf()
-        return runCatching {
-            val type = object : TypeToken<MutableList<HistoryItem>>() {}.type
-            gson.fromJson<MutableList<HistoryItem>>(raw, type) ?: mutableListOf()
-        }.getOrDefault(mutableListOf())
-    }
-
+    fun getHistory(): MutableList<HistoryItem> = readList("history_list")
     fun addHistory(title: String, url: String) {
         if (url.isBlank() || url.startsWith("about:")) return
         val list = getHistory()
         list.removeAll { it.url == url }
         list.add(0, HistoryItem(title.ifBlank { url }, url))
         if (list.size > 400) list.subList(400, list.size).clear()
-        sp.edit().putString("history_list", gson.toJson(list)).apply()
+        saveHistory(list)
     }
-
-    fun saveHistory(list: List<HistoryItem>) {
-        sp.edit().putString("history_list", gson.toJson(list)).apply()
-    }
-
+    fun saveHistory(list: List<HistoryItem>) = sp.edit().putString("history_list", gson.toJson(list)).apply()
     fun clearHistory() = sp.edit().remove("history_list").apply()
 
-    fun getBookmarks(): MutableList<BookmarkItem> {
-        val raw = sp.getString("bookmarks_list", null) ?: return mutableListOf()
-        return runCatching {
-            val type = object : TypeToken<MutableList<BookmarkItem>>() {}.type
-            gson.fromJson<MutableList<BookmarkItem>>(raw, type) ?: mutableListOf()
-        }.getOrDefault(mutableListOf())
-    }
-
+    fun getBookmarks(): MutableList<BookmarkItem> = readList("bookmarks_list")
     fun toggleBookmark(title: String, url: String): Boolean {
         val list = getBookmarks()
-        val existing = list.indexOfFirst { it.url == url }
-        val added = if (existing >= 0) {
-            list.removeAt(existing)
-            false
-        } else {
-            list.add(0, BookmarkItem(title.ifBlank { url }, url))
-            true
-        }
-        sp.edit().putString("bookmarks_list", gson.toJson(list)).apply()
+        val idx = list.indexOfFirst { it.url == url }
+        val added = if (idx >= 0) { list.removeAt(idx); false } else { list.add(0, BookmarkItem(title.ifBlank { url }, url)); true }
+        saveBookmarks(list)
         return added
     }
+    fun saveBookmarks(list: List<BookmarkItem>) = sp.edit().putString("bookmarks_list", gson.toJson(list)).apply()
 
-    fun saveBookmarks(list: List<BookmarkItem>) {
-        sp.edit().putString("bookmarks_list", gson.toJson(list)).apply()
-    }
+    fun getDownloads(): MutableList<DownloadRecord> = readList("downloads_list")
+    fun addDownload(r: DownloadRecord) { val l = getDownloads(); l.add(0, r); saveDownloads(l) }
+    fun saveDownloads(list: List<DownloadRecord>) = sp.edit().putString("downloads_list", gson.toJson(list)).apply()
 
-    fun getDownloads(): MutableList<DownloadRecord> {
-        val raw = sp.getString("downloads_list", null) ?: return mutableListOf()
+    private inline fun <reified T> readList(key: String): MutableList<T> {
+        val raw = sp.getString(key, null) ?: return mutableListOf()
         return runCatching {
-            val type = object : TypeToken<MutableList<DownloadRecord>>() {}.type
-            gson.fromJson<MutableList<DownloadRecord>>(raw, type) ?: mutableListOf()
+            val type = object : TypeToken<MutableList<T>>() {}.type
+            gson.fromJson<MutableList<T>>(raw, type) ?: mutableListOf()
         }.getOrDefault(mutableListOf())
-    }
-
-    fun addDownload(record: DownloadRecord) {
-        val list = getDownloads()
-        list.add(0, record)
-        sp.edit().putString("downloads_list", gson.toJson(list)).apply()
-    }
-
-    fun saveDownloads(list: List<DownloadRecord>) {
-        sp.edit().putString("downloads_list", gson.toJson(list)).apply()
     }
 }

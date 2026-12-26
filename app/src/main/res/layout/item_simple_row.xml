@@ -1,64 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    android:background="@drawable/bg_card"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingHorizontal="14dp"
-    android:paddingVertical="12dp">
-
-    <ImageView
-        android:id="@+id/ivRowIcon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:contentDescription="Icon"
-        android:src="@drawable/ic_history" />
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/tvRowTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/ousis_text_primary"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tvRowSubtitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/ousis_text_secondary"
-            android:textSize="12sp" />
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp" android:background="@drawable/bg_card"
+    android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="14dp" android:paddingVertical="12dp">
+    <ImageView android:id="@+id/ivRowIcon" android:layout_width="24dp" android:layout_height="24dp"
+        android:contentDescription="Icon" android:src="@drawable/ic_history" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/tvRowTitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:textColor="@color/ousis_text_primary"
+            android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/tvRowSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1"
+            android:textColor="@color/ousis_text_secondary" android:textSize="12sp" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/tvRowValue"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="4dp"
-        android:textColor="@color/ousis_text_secondary"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <ImageButton
-        android:id="@+id/btnRowEnd"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="More"
-        android:src="@drawable/ic_chevron_right" />
+    <TextView android:id="@+id/tvRowValue" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginEnd="4dp" android:textColor="@color/ousis_text_secondary" android:textSize="13sp"
+        android:textStyle="bold" android:visibility="gone" />
+    <ImageButton android:id="@+id/btnRowEnd" android:layout_width="32dp" android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="More" android:src="@drawable/ic_chevron_right" />
 </LinearLayout>
