@@ -18,7 +18,7 @@ class VideoPlayerActivity : AppCompatActivity() {
         setContentView(binding.root)
         val url = intent.getStringExtra("video_url") ?: ""
         binding.btnBack.setOnClickListener { finish() }
-        binding.btnDownloadVideo.setOnClickListener { if (url.isNotBlank()) Utils.startDownload(this, url, mimeType = "video/mp4") }
+        binding.btnDownloadVideo.setOnClickListener { if (url.isNotBlank()) Utils.startDownload(this, url, mime = "video/mp4") }
         binding.tvSpeed.setOnClickListener {
             speedIndex = (speedIndex + 1) % speeds.size
             val s = speeds[speedIndex]
